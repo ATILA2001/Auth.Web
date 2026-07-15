@@ -29,7 +29,7 @@
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="FullName" Title="Usuario" Width="240px" Frozen="true" FrozenPosition="FrozenColumnPosition.Left" />
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="UserName" Title="CUIL" Width="140px" />
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="Email" Title="Correo" Width="280px" />
-                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Title="Roles" Filterable="false" Width="180px">
+                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="RoleFilterOptions" FilterProperty="Value" Type="typeof(IEnumerable<string>)" Title="Roles" Width="180px">
                         <Template Context="u">@string.Join(", ", u.Roles)</Template>
                         <EditTemplate Context="u">
                             <RadzenDropDown TValue="string"
@@ -42,7 +42,7 @@
                                             AllowClear="true" />
                         </EditTemplate>
                     </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Title="Áreas" Filterable="false" Width="300px">
+                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="AreaFilterOptions" FilterProperty="Value" Type="typeof(IEnumerable<string>)" Title="Áreas" Width="300px">
                         <Template Context="u">@string.Join(", ", u.Areas)</Template>
                         <EditTemplate Context="u">
                             <RadzenDropDown TValue="IEnumerable<int>"
@@ -60,7 +60,7 @@
                                             Style="width: 100%;" />
                         </EditTemplate>
                     </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Title="Aplicaciones" Filterable="false" Width="180px">
+                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="ClientFilterOptions" FilterProperty="Value" Type="typeof(IEnumerable<string>)" Title="Aplicaciones" Width="180px">
                         <Template Context="u">@string.Join(", ", u.ClientIds)</Template>
                         <EditTemplate Context="u">
                             <RadzenDropDown TValue="IEnumerable<string>"

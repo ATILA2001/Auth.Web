@@ -75,6 +75,8 @@ public class UserAdminServiceTests
         Assert.Contains("Admin", dto.Roles);
         Assert.Contains("IT", dto.Areas);
         Assert.Contains(areaId, dto.AreaIds);
+        Assert.Contains(dto.RoleFilterOptions, option => option.Value == "Admin");
+        Assert.Contains(dto.AreaFilterOptions, option => option.Value == "IT");
     }
 
     [Fact]
