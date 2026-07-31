@@ -1,6 +1,6 @@
-using Microsoft.AspNetCore.Components;
-using Auth.Web.Services.Abstractions.Admin;
 using Auth.Web.Application.Admin.Dtos;
+using Auth.Web.Services.Abstractions.Admin;
+using Microsoft.AspNetCore.Components;
 using Radzen;
 using Radzen.Blazor;
 
@@ -15,17 +15,12 @@ public partial class Routes : ComponentBase
     [Inject] private DialogService DialogService { get; set; } = null!;
 
     private RoutesViewModel _vm = null!;
-    private RadzenDataGrid<AreaRouteAdminDto> grid = null!;
-    private readonly Dictionary<AreaRouteAdminDto, int?> _areaBuffer = new();
-    private readonly Dictionary<AreaRouteAdminDto, int?> _clientBuffer = new();
-    private readonly Dictionary<AreaRouteAdminDto, int> _priorityBuffer = new();
-    private readonly Dictionary<AreaRouteAdminDto, bool> _activeBuffer = new();
-    private readonly List<AreaRouteAdminDto> _routesToInsert = new();
-    private readonly List<AreaRouteAdminDto> _routesToUpdate = new();
-    private int _tempId = -1;
+    private RadzenDataGrid<AreaRouteGroupAdminDto> grid = null!;
+    private readonly Dictionary<AreaRouteGroupAdminDto, List<int>> _selectedClientsBuffer = new();
+    private readonly Dictionary<AreaRouteGroupAdminDto, Dictionary<int, int>> _prioritiesBuffer = new();
+    private readonly Dictionary<AreaRouteGroupAdminDto, Dictionary<int, bool>> _activeBuffer = new();
 
-    private List<AreaRouteAdminDto> routes => _vm.Routes;
-    private List<AreaAdminDto> areas => _vm.Areas;
+    private List<AreaRouteGroupAdminDto> routeGroups => _vm.RouteGroups;
     private List<ApplicationClientAdminDto> clients => _vm.Clients;
 
     private bool IsLoading { get; set; }
@@ -52,15 +47,8 @@ public partial class Routes : ComponentBase
         try
         {
             await _vm.LoadAsync();
-            
-            // Clear tracking lists after reload to avoid stale references
-            _areaBuffer.Clear();
-            _clientBuffer.Clear();
-            _priorityBuffer.Clear();
-            _activeBuffer.Clear();
-            _routesToInsert.Clear();
-            _routesToUpdate.Clear();
-            
+            ClearBuffers();
+
             if (reloadGrid && grid is not null)
             {
                 await grid.Reload();
@@ -77,268 +65,143 @@ public partial class Routes : ComponentBase
         }
     }
 
-    private int? GetAreaBuffer(AreaRouteAdminDto route)
+    private IEnumerable<int> GetSelectedClientIds(AreaRouteGroupAdminDto group)
     {
-        if (!_areaBuffer.TryGetValue(route, out var value))
+        if (!_selectedClientsBuffer.TryGetValue(group, out var selectedClientIds))
         {
-            value = route.AreaId;
-            _areaBuffer[route] = value;
+            selectedClientIds = group.Applications
+                .Select(application => application.ClientId)
+                .Distinct()
+                .ToList();
+            _selectedClientsBuffer[group] = selectedClientIds;
         }
-        return value;
+
+        return selectedClientIds;
     }
 
-    private void SetAreaBuffer(AreaRouteAdminDto route, int? value) => _areaBuffer[route] = value;
-
-    private int? GetClientBuffer(AreaRouteAdminDto route)
+    private void SetSelectedClientIds(AreaRouteGroupAdminDto group, List<int> selectedClientIds)
     {
-        if (!_clientBuffer.TryGetValue(route, out var value))
+        var normalizedIds = selectedClientIds
+            .Where(clientId => clientId > 0)
+            .Distinct()
+            .ToList();
+        _selectedClientsBuffer[group] = normalizedIds;
+
+        var priorities = GetPrioritiesBuffer(group);
+        var activeStates = GetActiveBuffer(group);
+        var nextPriority = priorities.Values.DefaultIfEmpty(0).Max();
+
+        foreach (var clientId in normalizedIds)
         {
-            value = route.ClientId;
-            _clientBuffer[route] = value;
-        }
-        return value;
-    }
-
-    private void SetClientBuffer(AreaRouteAdminDto route, int? value)
-    {
-        _clientBuffer[route] = value;
-    }
-
-    private int GetPriorityBuffer(AreaRouteAdminDto route)
-    {
-        if (!_priorityBuffer.TryGetValue(route, out var value))
-        {
-            value = route.Priority;
-            _priorityBuffer[route] = value;
-        }
-        return value;
-    }
-
-    private void SetPriorityBuffer(AreaRouteAdminDto route, int value) => _priorityBuffer[route] = value;
-
-    private bool GetActiveBuffer(AreaRouteAdminDto route)
-    {
-        if (!_activeBuffer.TryGetValue(route, out var value))
-        {
-            value = route.IsActive;
-            _activeBuffer[route] = value;
-        }
-        return value;
-    }
-
-    private void SetActiveBuffer(AreaRouteAdminDto route, bool value) => _activeBuffer[route] = value;
-
-    private async Task BeginCreate()
-    {
-        if (IsLoading || IsSaving)
-        {
-            return;
-        }
-
-        // Prevent multiple pending CREATE rows (single-create-at-a-time)
-        if (_routesToInsert.Count > 0)
-        {
-            return;
-        }
-
-        _vm.BeginCreate();
-        var firstClient = clients.FirstOrDefault();
-        var newRoute = new AreaRouteAdminDto
-        {
-            Id = _tempId--,
-            AreaId = areas.FirstOrDefault()?.Id,
-            ClientId = firstClient?.Id,
-            Priority = 1,
-            IsActive = true,
-            AreaName = areas.FirstOrDefault()?.Name,
-            ApplicationName = firstClient?.Audience,
-            ClientIdentifier = firstClient?.ClientId ?? string.Empty
-        };
-        _routesToInsert.Add(newRoute);
-        await grid.InsertRow(newRoute);
-    }
-
-    private async Task ValidateAndSave(AreaRouteAdminDto route)
-    {
-        if (IsLoading || IsSaving)
-        {
-            return;
-        }
-
-        // Set VM context for validation
-        if (route.Id > 0)
-        {
-            _vm.BeginEdit(route);
-        }
-        else
-        {
-            // For CREATE (including temporary negative IDs): ensure fields are synced from buffers
-            _vm.BeginCreate();
-            _vm.SelectedAreaId = GetAreaBuffer(route);
-            _vm.SelectedClientId = GetClientBuffer(route);
-            _vm.EditPriority = GetPriorityBuffer(route);
-            _vm.EditIsActive = GetActiveBuffer(route);
-        }
-
-        var areaId = GetAreaBuffer(route);
-        var clientId = GetClientBuffer(route);
-        var priority = GetPriorityBuffer(route);
-        var validationResult = _vm.ValidateOnly(areaId, clientId, priority);
-
-        if (validationResult.Outcome != RoutesVmOutcome.Success)
-        {
-            NotifyUser(validationResult);
-            return;
-        }
-
-        await grid.UpdateRow(route);
-    }
-
-    private async Task OnRowCreate(AreaRouteAdminDto route)
-    {
-        if (IsSaving)
-        {
-            return;
-        }
-
-        IsSaving = true;
-        try
-        {
-            _vm.SelectedAreaId = GetAreaBuffer(route);
-            _vm.SelectedClientId = GetClientBuffer(route);
-            _vm.EditPriority = GetPriorityBuffer(route);
-            _vm.EditIsActive = GetActiveBuffer(route);
-
-            var result = await _vm.SaveAsync();
-            NotifyUser(result);
-
-            if (result.RequiresReload)
+            if (!priorities.ContainsKey(clientId))
             {
-                await LoadAsync(reloadGrid: true);
+                priorities[clientId] = ++nextPriority;
             }
-
-            if (result.Outcome == RoutesVmOutcome.Success)
+            if (!activeStates.ContainsKey(clientId))
             {
-                // CRITICAL: Sync buffers ? DTO
-                route.AreaId = _vm.SelectedAreaId;
-                route.ClientId = _vm.SelectedClientId;
-                route.Priority = _vm.EditPriority;
-                route.IsActive = _vm.EditIsActive;
-                route.AreaName = _vm.SelectedAreaId.HasValue
-                    ? areas.FirstOrDefault(a => a.Id == _vm.SelectedAreaId.Value)?.Name
-                    : "Sin asignar";
-                route.ApplicationName = _vm.SelectedClientId.HasValue
-                    ? clients.FirstOrDefault(c => c.Id == _vm.SelectedClientId.Value)?.Audience
-                    : "Sin asignar";
-
-                route.ClientIdentifier = _vm.SelectedClientId.HasValue
-                    ? clients.FirstOrDefault(c => c.Id == _vm.SelectedClientId.Value)?.ClientId ?? string.Empty
-                    : string.Empty;
-
-                if (result.CreatedId.HasValue)
-                {
-                    route.Id = result.CreatedId.Value;
-                }
-
-                _routesToInsert.Remove(route);
-                _areaBuffer.Remove(route);
-                _clientBuffer.Remove(route);
-                _priorityBuffer.Remove(route);
-                _activeBuffer.Remove(route);
-
-                if (!result.CreatedId.HasValue && result.RequiresReload)
-                {
-                    await LoadAsync(reloadGrid: true);
-                }
+                activeStates[clientId] = true;
             }
         }
-        finally
-        {
-            IsSaving = false;
-        }
     }
 
-    private async Task EditRow(AreaRouteAdminDto route)
+    private int GetPriority(AreaRouteGroupAdminDto group, int clientId)
+    {
+        var priorities = GetPrioritiesBuffer(group);
+        return priorities.TryGetValue(clientId, out var priority) ? priority : 1;
+    }
+
+    private void SetPriority(AreaRouteGroupAdminDto group, int clientId, int priority)
+    {
+        GetPrioritiesBuffer(group)[clientId] = priority;
+    }
+
+    private bool GetActive(AreaRouteGroupAdminDto group, int clientId)
+    {
+        var activeStates = GetActiveBuffer(group);
+        return activeStates.TryGetValue(clientId, out var isActive) ? isActive : true;
+    }
+
+    private void SetActive(AreaRouteGroupAdminDto group, int clientId, bool isActive)
+    {
+        GetActiveBuffer(group)[clientId] = isActive;
+    }
+
+    private Dictionary<int, int> GetPrioritiesBuffer(AreaRouteGroupAdminDto group)
+    {
+        if (!_prioritiesBuffer.TryGetValue(group, out var priorities))
+        {
+            priorities = group.Applications.ToDictionary(
+                application => application.ClientId,
+                application => application.Priority > 0 ? application.Priority : 1);
+            _prioritiesBuffer[group] = priorities;
+        }
+
+        return priorities;
+    }
+
+    private Dictionary<int, bool> GetActiveBuffer(AreaRouteGroupAdminDto group)
+    {
+        if (!_activeBuffer.TryGetValue(group, out var activeStates))
+        {
+            activeStates = group.Applications.ToDictionary(
+                application => application.ClientId,
+                application => application.IsActive);
+            _activeBuffer[group] = activeStates;
+        }
+
+        return activeStates;
+    }
+
+    private async Task EditRow(AreaRouteGroupAdminDto group)
     {
         if (IsLoading || IsSaving)
         {
             return;
         }
 
-        if (!_routesToUpdate.Contains(route))
-        {
-            _routesToUpdate.Add(route);
-        }
-        await grid.EditRow(route);
+        _ = GetSelectedClientIds(group);
+        _ = GetPrioritiesBuffer(group);
+        _ = GetActiveBuffer(group);
+        await grid.EditRow(group);
     }
 
-    private async Task OnRowUpdate(AreaRouteAdminDto route)
+    private async Task ValidateAndSave(AreaRouteGroupAdminDto group)
     {
-        if (IsSaving)
+        if (IsLoading || IsSaving)
         {
             return;
         }
 
-        IsSaving = true;
-        try
+        var applications = BuildApplications(group);
+        var validation = _vm.ValidateOnly(group, applications);
+        if (validation.Outcome != RoutesVmOutcome.Success)
         {
-            _vm.BeginEdit(route);
-            _vm.SelectedAreaId = GetAreaBuffer(route);
-            _vm.SelectedClientId = GetClientBuffer(route);
-            _vm.EditPriority = GetPriorityBuffer(route);
-            _vm.EditIsActive = GetActiveBuffer(route);
+            NotifyUser(validation);
+            return;
+        }
 
-            var result = await _vm.SaveAsync();
-            NotifyUser(result);
-
-            if (result.RequiresReload)
+        var removedApplications = group.Applications
+            .Where(existing => applications.All(selected => selected.ClientId != existing.ClientId))
+            .Select(application => application.ApplicationName)
+            .ToArray();
+        if (removedApplications.Length > 0)
+        {
+            var confirm = await DialogService.Confirm(
+                $"Se quitarán del área: {string.Join(", ", removedApplications)}. ¿Desea continuar?",
+                "Confirmar cambios",
+                new ConfirmOptions { OkButtonText = "Guardar", CancelButtonText = "Cancelar", Icon = "warning" });
+            if (confirm != true)
             {
-                await LoadAsync(reloadGrid: true);
                 return;
             }
-
-            if (result.Outcome == RoutesVmOutcome.Success)
-            {
-                // CRITICAL: Sync buffers ? DTO
-                route.AreaId = _vm.SelectedAreaId;
-                route.ClientId = _vm.SelectedClientId;
-                route.Priority = _vm.EditPriority;
-                route.IsActive = _vm.EditIsActive;
-                route.AreaName = _vm.SelectedAreaId.HasValue
-                    ? areas.FirstOrDefault(a => a.Id == _vm.SelectedAreaId.Value)?.Name
-                    : "Sin asignar";
-                route.ApplicationName = _vm.SelectedClientId.HasValue
-                    ? clients.FirstOrDefault(c => c.Id == _vm.SelectedClientId.Value)?.Audience
-                    : "Sin asignar";
-
-                route.ClientIdentifier = _vm.SelectedClientId.HasValue
-                    ? clients.FirstOrDefault(c => c.Id == _vm.SelectedClientId.Value)?.ClientId ?? string.Empty
-                    : string.Empty;
-
-                _routesToUpdate.Remove(route);
-                _areaBuffer.Remove(route);
-                _clientBuffer.Remove(route);
-                _priorityBuffer.Remove(route);
-                _activeBuffer.Remove(route);
-
-                await InvokeAsync(StateHasChanged);
-            }
         }
-        finally
-        {
-            IsSaving = false;
-        }
+
+        await grid.UpdateRow(group);
     }
 
-    private async Task DeleteRoute(int id)
+    private async Task OnRowUpdate(AreaRouteGroupAdminDto group)
     {
         if (IsSaving)
-        {
-            return;
-        }
-
-        var confirm = await DialogService.Confirm("Eliminar la ruta?", "Confirmar", new ConfirmOptions { OkButtonText = "Eliminar", CancelButtonText = "Cancelar", Icon = "warning" });
-        if (confirm != true)
         {
             return;
         }
@@ -346,12 +209,16 @@ public partial class Routes : ComponentBase
         IsSaving = true;
         try
         {
-            var result = await _vm.DeleteAsync(id);
+            var result = await _vm.SaveAsync(group, BuildApplications(group));
             NotifyUser(result);
 
             if (result.RequiresReload)
             {
                 await LoadAsync(reloadGrid: true);
+            }
+            else if (result.Outcome != RoutesVmOutcome.Success)
+            {
+                await grid.EditRow(group);
             }
         }
         finally
@@ -360,35 +227,58 @@ public partial class Routes : ComponentBase
         }
     }
 
-    private void CancelEditRow(AreaRouteAdminDto route)
+    private IReadOnlyCollection<AreaRouteApplicationAdminDto> BuildApplications(AreaRouteGroupAdminDto group)
+    {
+        return GetSelectedClientIds(group)
+            .Select(clientId =>
+            {
+                var client = clients.FirstOrDefault(item => item.Id == clientId);
+                var existing = group.Applications.FirstOrDefault(application => application.ClientId == clientId);
+                return new AreaRouteApplicationAdminDto
+                {
+                    RouteId = existing?.RouteId,
+                    ClientId = clientId,
+                    ClientIdentifier = client?.ClientId ?? existing?.ClientIdentifier ?? string.Empty,
+                    ApplicationName = client?.Audience ?? existing?.ApplicationName ?? string.Empty,
+                    Priority = GetPriority(group, clientId),
+                    IsActive = GetActive(group, clientId)
+                };
+            })
+            .ToArray();
+    }
+
+    private void CancelEditRow(AreaRouteGroupAdminDto group)
     {
         if (IsSaving)
         {
             return;
         }
 
-        grid.CancelEditRow(route);
-        _areaBuffer.Remove(route);
-        _clientBuffer.Remove(route);
-        _priorityBuffer.Remove(route);
-        _activeBuffer.Remove(route);
-        _routesToInsert.Remove(route);
-        _routesToUpdate.Remove(route);
-        
-        if (route.Id <= 0)
-        {
-            routes.Remove(route);
-        }
+        grid.CancelEditRow(group);
+        ClearBuffers(group);
     }
 
     private void ClearFilters()
     {
-        if (IsLoading || IsSaving)
+        if (!IsLoading && !IsSaving)
         {
+            grid.Reset(true);
+        }
+    }
+
+    private void ClearBuffers(AreaRouteGroupAdminDto? group = null)
+    {
+        if (group is null)
+        {
+            _selectedClientsBuffer.Clear();
+            _prioritiesBuffer.Clear();
+            _activeBuffer.Clear();
             return;
         }
 
-        grid.Reset(true);
+        _selectedClientsBuffer.Remove(group);
+        _prioritiesBuffer.Remove(group);
+        _activeBuffer.Remove(group);
     }
 
     private void NotifyUser(RoutesVmResult result)

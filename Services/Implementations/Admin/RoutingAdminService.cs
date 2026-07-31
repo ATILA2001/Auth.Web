@@ -78,6 +78,40 @@ public sealed class RoutingAdminService : IAdminRoutingService
         await _repository.UpdateRouteAsync(id, areaId, clientId, priority, isActive, cancellationToken);
     }
 
+    public async Task SyncAreaRoutesAsync(
+        int areaId,
+        IReadOnlyCollection<AreaRouteApplicationAdminDto> applications,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(applications);
+
+        if (applications.Any(application => application.ClientId <= 0))
+        {
+            throw new InvalidOperationException("Debe seleccionar aplicaciones válidas.");
+        }
+        if (applications.Any(application => application.Priority <= 0))
+        {
+            throw new InvalidOperationException("La prioridad debe ser mayor a 0.");
+        }
+        if (applications.Select(application => application.ClientId).Distinct().Count() != applications.Count)
+        {
+            throw new InvalidOperationException("No se puede repetir una aplicación para la misma área.");
+        }
+
+        var availableClientIds = (await _clientAdminRepository.GetClientsAsync(cancellationToken))
+            .Select(client => client.Id)
+            .ToHashSet();
+        if (applications.Any(application => !availableClientIds.Contains(application.ClientId)))
+        {
+            throw new InvalidOperationException("Una o más aplicaciones no existen.");
+        }
+
+        var routes = applications
+            .Select(application => (application.ClientId, application.Priority, application.IsActive))
+            .ToArray();
+        await _repository.SyncAreaRoutesAsync(areaId, routes, cancellationToken);
+    }
+
     public Task DeleteRouteAsync(int id, CancellationToken cancellationToken = default)
         => _repository.DeleteRouteAsync(id, cancellationToken);
 

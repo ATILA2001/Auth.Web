@@ -16,22 +16,16 @@ public sealed class RoutesVmResult
     public string Title { get; init; } = string.Empty;
     public string Message { get; init; } = string.Empty;
     public bool RequiresReload { get; init; }
-    public int? CreatedId { get; init; }
 
     public static RoutesVmResult Success(string title, string message, bool requiresReload = true) =>
         new() { Outcome = RoutesVmOutcome.Success, Title = title, Message = message, RequiresReload = requiresReload };
 
-    public static RoutesVmResult CreateSuccess(string title, string message, int createdId) =>
-        new() { Outcome = RoutesVmOutcome.Success, Title = title, Message = message, RequiresReload = false, CreatedId = createdId };
-
     public static RoutesVmResult ValidationFailed(string title, string message) =>
-        new() { Outcome = RoutesVmOutcome.ValidationError, Title = title, Message = message, RequiresReload = false };
+        new() { Outcome = RoutesVmOutcome.ValidationError, Title = title, Message = message };
 
     public static RoutesVmResult Failed(string title, string message) =>
-        new() { Outcome = RoutesVmOutcome.Error, Title = title, Message = message, RequiresReload = false };
-
-    public static RoutesVmResult FailedWithReload(string title, string message) =>
-        new() { Outcome = RoutesVmOutcome.Error, Title = title, Message = message, RequiresReload = true };}
+        new() { Outcome = RoutesVmOutcome.Error, Title = title, Message = message };
+}
 
 public sealed class RoutesViewModel
 {
@@ -39,155 +33,116 @@ public sealed class RoutesViewModel
     private readonly IAdminAreaService _areaService;
     private readonly IAdminClientService _clientService;
 
-    public RoutesViewModel(IAdminRoutingService routingService, IAdminAreaService areaService, IAdminClientService clientService)
+    public RoutesViewModel(
+        IAdminRoutingService routingService,
+        IAdminAreaService areaService,
+        IAdminClientService clientService)
     {
-        ArgumentNullException.ThrowIfNull(routingService);
-        ArgumentNullException.ThrowIfNull(areaService);
-        ArgumentNullException.ThrowIfNull(clientService);
-        _routingService = routingService;
-        _areaService = areaService;
-        _clientService = clientService;
+        _routingService = routingService ?? throw new ArgumentNullException(nameof(routingService));
+        _areaService = areaService ?? throw new ArgumentNullException(nameof(areaService));
+        _clientService = clientService ?? throw new ArgumentNullException(nameof(clientService));
     }
 
-    public List<AreaRouteAdminDto> Routes { get; private set; } = new();
-    public List<AreaAdminDto> Areas { get; private set; } = new();
+    public List<AreaRouteGroupAdminDto> RouteGroups { get; private set; } = new();
     public List<ApplicationClientAdminDto> Clients { get; private set; } = new();
-    public AreaRouteAdminDto EditModel { get; private set; } = new();
-    public int? SelectedAreaId { get; set; }
-    public int? SelectedClientId { get; set; }
-    public int EditPriority { get; set; } = 1;
-    public bool EditIsActive { get; set; } = true;
-    public string? ValidationError { get; private set; }
 
-    public async Task LoadAsync()
+    public async Task LoadAsync(CancellationToken ct = default)
     {
-        Routes = (await _routingService.GetRoutesAsync()).ToList();
-        Areas = (await _areaService.GetAreasAsync()).ToList();
-        Clients = (await _clientService.GetClientsAsync()).ToList();
-    }
+        var routesTask = _routingService.GetRoutesAsync(ct);
+        var areasTask = _areaService.GetAreasAsync(ct);
+        var clientsTask = _clientService.GetClientsAsync(ct);
+        await Task.WhenAll(routesTask, areasTask, clientsTask);
 
-    public void BeginCreate()
-    {
-        EditModel = new AreaRouteAdminDto { Id = 0 };
-        SelectedAreaId = Areas.FirstOrDefault()?.Id;
-        SelectedClientId = Clients.FirstOrDefault()?.Id;
-        EditPriority = 1;
-        EditIsActive = true;
-        ValidationError = null;
-    }
+        var routes = (await routesTask).ToList();
+        var areas = (await areasTask).ToList();
+        Clients = (await clientsTask).ToList();
+        var clientsById = Clients.ToDictionary(client => client.Id);
 
-    public void BeginEdit(AreaRouteAdminDto dto)
-    {
-        ArgumentNullException.ThrowIfNull(dto);
-        EditModel = new AreaRouteAdminDto { Id = dto.Id };
-        SelectedAreaId = dto.AreaId ?? Areas.FirstOrDefault()?.Id;
-        SelectedClientId = dto.ClientId ?? Clients.FirstOrDefault()?.Id;
-        EditPriority = dto.Priority > 0 ? dto.Priority : 1;
-        EditIsActive = dto.IsActive;
-        ValidationError = null;
-    }
-
-    public RoutesVmResult ValidateOnly(int? areaId, int? clientId, int priority)
-    {
-        ValidationError = null;
-
-        if (!areaId.HasValue || areaId.Value <= 0)
-        {
-            ValidationError = "Debe seleccionar un área.";
-            return RoutesVmResult.ValidationFailed("Validación", ValidationError);
-        }
-
-        if (!clientId.HasValue || clientId.Value <= 0)
-        {
-            ValidationError = "Debe seleccionar un cliente.";
-            return RoutesVmResult.ValidationFailed("Validación", ValidationError);
-        }
-
-        if (priority <= 0)
-        {
-            ValidationError = "La prioridad debe ser mayor a 0.";
-            return RoutesVmResult.ValidationFailed("Validación", ValidationError);
-        }
-
-        if (areaId.HasValue && clientId.HasValue)
-        {
-            var hasDuplicate = Routes.Any(r => r.Id != EditModel.Id && r.AreaId == areaId && r.ClientId == clientId);
-            if (hasDuplicate)
+        RouteGroups = areas
+            .OrderBy(area => area.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(area => new AreaRouteGroupAdminDto
             {
-                ValidationError = "Ya existe una ruta para el área y cliente seleccionados.";
-                return RoutesVmResult.ValidationFailed("Validación", ValidationError);
-            }
-        }
-
-        return RoutesVmResult.Success("Válido", "", requiresReload: false);
+                AreaId = area.Id,
+                AreaName = area.Name,
+                Applications = routes
+                    .Where(route => route.AreaId == area.Id && route.ClientId.HasValue)
+                    .OrderBy(route => route.Priority)
+                    .ThenBy(route => route.Id)
+                    .Select(route => MapApplication(route, clientsById))
+                    .ToList()
+            })
+            .ToList();
     }
 
-    public async Task<RoutesVmResult> SaveAsync()
+    public RoutesVmResult ValidateOnly(
+        AreaRouteGroupAdminDto group,
+        IReadOnlyCollection<AreaRouteApplicationAdminDto> applications)
     {
-        // Reuse validation logic to avoid duplication and rule drift
-        var validationResult = ValidateOnly(SelectedAreaId, SelectedClientId, EditPriority);
-        if (validationResult.Outcome != RoutesVmOutcome.Success)
+        ArgumentNullException.ThrowIfNull(group);
+        ArgumentNullException.ThrowIfNull(applications);
+
+        if (group.AreaId <= 0)
         {
-            return validationResult;
+            return RoutesVmResult.ValidationFailed("Validación", "El área seleccionada no es válida.");
+        }
+        if (applications.Any(application => application.ClientId <= 0))
+        {
+            return RoutesVmResult.ValidationFailed("Validación", "Una o más aplicaciones no son válidas.");
+        }
+        if (applications.Any(application => application.Priority <= 0))
+        {
+            return RoutesVmResult.ValidationFailed("Validación", "La prioridad debe ser mayor a 0.");
+        }
+        if (applications.Select(application => application.ClientId).Distinct().Count() != applications.Count)
+        {
+            return RoutesVmResult.ValidationFailed("Validación", "No se puede repetir una aplicación para la misma área.");
         }
 
-        var areaId = SelectedAreaId!.Value;
-        var clientId = SelectedClientId!.Value;
+        return RoutesVmResult.Success("Válido", string.Empty, requiresReload: false);
+    }
 
-        var priority = EditPriority > 0 ? EditPriority : 1;
+    public async Task<RoutesVmResult> SaveAsync(
+        AreaRouteGroupAdminDto group,
+        IReadOnlyCollection<AreaRouteApplicationAdminDto> applications,
+        CancellationToken ct = default)
+    {
+        var validation = ValidateOnly(group, applications);
+        if (validation.Outcome != RoutesVmOutcome.Success)
+        {
+            return validation;
+        }
 
         try
         {
-            if (EditModel.Id == 0)
-            {
-                // CREATE: return CreatedId so UI can set it locally without reload
-                var id = await _routingService.CreateRouteAsync(areaId, clientId, priority, EditIsActive);
-                if (id != 0)
-                {
-                    ValidationError = null;
-                    return RoutesVmResult.CreateSuccess("Ruta creada", $"Se creó la ruta.", id);
-                }
-                ValidationError = "No se pudo crear la ruta.";
-                return RoutesVmResult.ValidationFailed("Sin cambios", ValidationError);
-            }
-
-            // UPDATE: no reload required; buffer?DTO sync handles display update
-            await _routingService.UpdateRouteAsync(EditModel.Id, areaId, clientId, priority, EditIsActive);
-            ValidationError = null;
-            return RoutesVmResult.Success("Ruta actualizada", $"Se actualizó la ruta.", requiresReload: false);
-        }
-        catch (KeyNotFoundException knf)
-        {
-            // Entity disappeared on server; force reload
-            ValidationError = knf.Message;
-            return RoutesVmResult.FailedWithReload("Ruta no encontrada", knf.Message);
+            await _routingService.SyncAreaRoutesAsync(group.AreaId, applications, ct);
+            return RoutesVmResult.Success(
+                "Rutas actualizadas",
+                applications.Count == 0
+                    ? $"El área {group.AreaName} quedó sin aplicaciones asignadas."
+                    : $"Se actualizaron las aplicaciones del área {group.AreaName}.");
         }
         catch (Exception ex)
         {
             var message = ex.GetBaseException().Message;
-            if (string.IsNullOrWhiteSpace(message))
-            {
-                message = "Error inesperado al guardar la ruta.";
-            }
-            ValidationError = message;
-            return RoutesVmResult.Failed("Error al guardar ruta", message);
+            return RoutesVmResult.Failed(
+                "Error al guardar rutas",
+                string.IsNullOrWhiteSpace(message) ? "Error inesperado al guardar las rutas." : message);
         }
     }
 
-    public async Task<RoutesVmResult> DeleteAsync(int id)
+    private static AreaRouteApplicationAdminDto MapApplication(
+        AreaRouteAdminDto route,
+        IReadOnlyDictionary<int, ApplicationClientAdminDto> clientsById)
     {
-        try
+        clientsById.TryGetValue(route.ClientId!.Value, out var client);
+        return new AreaRouteApplicationAdminDto
         {
-            await _routingService.DeleteRouteAsync(id);
-            // DELETE: reload required to remove row from grid
-            return RoutesVmResult.Success("Ruta eliminada", $"Id {id} removido.", requiresReload: true);
-        }
-        catch (Exception ex)
-        {
-            return RoutesVmResult.Failed("Error al eliminar ruta", ex.Message);
-        }
+            RouteId = route.Id,
+            ClientId = route.ClientId.Value,
+            ClientIdentifier = client?.ClientId ?? route.ClientIdentifier,
+            ApplicationName = client?.Audience ?? route.ApplicationName ?? route.ClientIdentifier,
+            Priority = route.Priority > 0 ? route.Priority : 1,
+            IsActive = route.IsActive
+        };
     }
-
-    // Legacy: Editing property and CancelEdit method not used by current UI
-    // Code-behind calls grid.CancelEditRow directly; consider removal in future cleanup
 }
