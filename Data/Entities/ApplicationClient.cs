@@ -11,4 +11,6 @@ public class ApplicationClient
     public string AllowedReturnUrlsJson { get; set; } = string.Empty;
 
     public string? DefaultLandingPage { get; set; }
+
+    public ICollection<UserApplication> Users { get; set; } = new List<UserApplication>();
 }

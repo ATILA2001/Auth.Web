@@ -64,13 +64,18 @@
                         <Template Context="u">@string.Join(", ", u.ClientIds)</Template>
                         <EditTemplate Context="u">
                             <RadzenDropDown TValue="IEnumerable<string>"
-                                            Data="@AllClients"
+                                            Data="@GetAvailableClients(u)"
                                             TextProperty="ClientId"
                                             ValueProperty="ClientId"
                                             Multiple="true"
                                             Value="@GetClientsBuffer(u)"
                                             ValueChanged="@(v => SetClientsBuffer(u, v?.ToList() ?? new()))"
-                                            Disabled="@(IsLoading || IsSaving)" />
+                                            Disabled="@(IsLoading || IsSaving)"
+                                            AllowClear="true"
+                                            AllowFiltering="true"
+                                            FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                            Placeholder="Seleccionar aplicaciones..."
+                                            Style="width: 100%;" />
                         </EditTemplate>
                     </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="IsActiveText" Title="Activo" Width="110px" TextAlign="TextAlign.Center">
@@ -84,7 +89,7 @@
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="PermissionVersion" Title="Ver. Permisos" Width="120px" TextAlign="TextAlign.Center" Filterable="false" />
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Context="u" Filterable="false" Title="Acciones" Width="148px" TextAlign="TextAlign.Center" Frozen="true" FrozenPosition="FrozenColumnPosition.Right">
                         <Template Context="u">
-                            <RadzenButton Icon="edit" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Editar roles/áreas" AriaLabel="Editar" Click="@(args => EditRow(u))" Disabled="@(IsLoading || IsSaving)" class="rz-mr-1" />
+                            <RadzenButton Icon="edit" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Editar roles, áreas y aplicaciones" AriaLabel="Editar" Click="@(args => EditRow(u))" Disabled="@(IsLoading || IsSaving)" class="rz-mr-1" />
                             <RadzenButton Icon="manage_accounts" ButtonStyle="ButtonStyle.Info" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Overrides" AriaLabel="Overrides" Click="@(args => OpenUserOverridesDialog(u))" Disabled="@(IsLoading || IsSaving)" class="rz-mr-1" />
                             <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Eliminar" AriaLabel="Eliminar" Click="@(args => DeleteUser(u.Id))" @onclick:stopPropagation Disabled="@(IsLoading || IsSaving)" />
                         </Template>

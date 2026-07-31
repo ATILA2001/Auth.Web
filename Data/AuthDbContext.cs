@@ -19,6 +19,8 @@ public class AuthDbContext(DbContextOptions<AuthDbContext> options)
 
     public DbSet<UserArea> UserAreas => Set<UserArea>();
 
+    public DbSet<UserApplication> UserApplications => Set<UserApplication>();
+
     public DbSet<ApplicationClient> ApplicationClients => Set<ApplicationClient>();
 
     public DbSet<AreaRoute> AreaRoutes => Set<AreaRoute>();
@@ -59,6 +61,21 @@ public class AuthDbContext(DbContextOptions<AuthDbContext> options)
         builder.Entity<UserArea>()
             .HasIndex(x => new { x.UserId, x.AreaId })
             .IsUnique();
+
+        builder.Entity<UserApplication>()
+            .HasKey(x => new { x.UserId, x.ClientId });
+
+        builder.Entity<UserApplication>()
+            .HasOne(x => x.User)
+            .WithMany(x => x.Applications)
+            .HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Entity<UserApplication>()
+            .HasOne(x => x.Client)
+            .WithMany(x => x.Users)
+            .HasForeignKey(x => x.ClientId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         builder.Entity<AreaRoute>()
             .HasIndex(x => new { x.AreaId, x.ClientId })

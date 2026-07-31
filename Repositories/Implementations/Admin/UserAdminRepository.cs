@@ -62,6 +62,18 @@ public sealed class UserAdminRepository : IUserAdminRepository
         return await query.ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyCollection<UserApplication>> GetUserApplicationsAsync(IEnumerable<string> userIds, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var ids = Normalize(userIds);
+        var query = db.UserApplications.AsNoTracking().Include(ua => ua.Client).AsQueryable();
+        if (ids.Length > 0)
+        {
+            query = query.Where(ua => ids.Contains(ua.UserId));
+        }
+        return await query.ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyCollection<Area>> GetAreasByIdsAsync(IEnumerable<int> areaIds, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
@@ -93,6 +105,53 @@ public sealed class UserAdminRepository : IUserAdminRepository
             var removeEntities = await db.UserAreas.Where(ua => ua.UserId == userId && toRemoveAreas.Contains(ua.AreaId)).ToListAsync(ct);
             db.UserAreas.RemoveRange(removeEntities);
         }
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task UpdateUserAreasAndApplicationsAsync(
+        string userId,
+        IEnumerable<int> areaIds,
+        IEnumerable<string> clientIds,
+        CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var desiredAreaIds = areaIds?.Distinct().ToArray() ?? Array.Empty<int>();
+        var desiredClientIdentifiers = Normalize(clientIds);
+
+        var clients = desiredClientIdentifiers.Length == 0
+            ? new List<ApplicationClient>()
+            : await db.ApplicationClients
+                .Where(client => desiredClientIdentifiers.Contains(client.ClientId))
+                .ToListAsync(ct);
+
+        var foundClientIdentifiers = clients
+            .Select(client => client.ClientId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var missingClientIdentifiers = desiredClientIdentifiers
+            .Where(clientId => !foundClientIdentifiers.Contains(clientId))
+            .ToArray();
+        if (missingClientIdentifiers.Length > 0)
+        {
+            throw new InvalidOperationException($"Aplicaciones inexistentes: {string.Join(", ", missingClientIdentifiers)}.");
+        }
+
+        var currentAreas = await db.UserAreas.Where(ua => ua.UserId == userId).ToListAsync(ct);
+        var currentAreaIds = currentAreas.Select(ua => ua.AreaId).ToHashSet();
+        db.UserAreas.RemoveRange(currentAreas.Where(ua => !desiredAreaIds.Contains(ua.AreaId)));
+        db.UserAreas.AddRange(desiredAreaIds
+            .Where(areaId => !currentAreaIds.Contains(areaId))
+            .Select(areaId => new UserArea { UserId = userId, AreaId = areaId }));
+
+        var desiredClientIds = clients.Select(client => client.Id).ToArray();
+        var currentApplications = await db.UserApplications
+            .Where(ua => ua.UserId == userId)
+            .ToListAsync(ct);
+        var currentClientIds = currentApplications.Select(ua => ua.ClientId).ToHashSet();
+        db.UserApplications.RemoveRange(currentApplications.Where(ua => !desiredClientIds.Contains(ua.ClientId)));
+        db.UserApplications.AddRange(desiredClientIds
+            .Where(clientId => !currentClientIds.Contains(clientId))
+            .Select(clientId => new UserApplication { UserId = userId, ClientId = clientId }));
+
         await db.SaveChangesAsync(ct);
     }
 
