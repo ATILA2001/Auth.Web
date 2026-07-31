@@ -187,8 +187,21 @@ public sealed class UserAdminService : IAdminUserService
             Areas = areaNames,
             AreaIds = areaIds,
             ClientIds = clientIds,
+            RoleFilterOptions = ToFilterOptions(roles),
+            AreaFilterOptions = ToFilterOptions(areaNames),
+            ClientFilterOptions = ToFilterOptions(clientIds),
             PermissionVersion = user.PermissionVersion,
             IsActive = user.IsActive
         };
+    }
+
+    private static IReadOnlyCollection<UserFilterOptionDto> ToFilterOptions(IEnumerable<string> values)
+    {
+        return values
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(value => value, StringComparer.OrdinalIgnoreCase)
+            .Select(value => new UserFilterOptionDto { Value = value })
+            .ToArray();
     }
 }
