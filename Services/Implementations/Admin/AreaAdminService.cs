@@ -34,11 +34,13 @@ public sealed class AreaAdminService : IAdminAreaService
             return Array.Empty<AreaAdminDto>();
         }
         var counts = await _repository.GetAreaUserCountsAsync(cancellationToken);
-        var clientMap = await _repository.GetAreaClientMappingAsync(cancellationToken);
+        var applicationsByArea = (await _repository.GetActiveAreaRoutesAsync(cancellationToken))
+            .GroupBy(route => route.AreaId!.Value)
+            .ToDictionary(group => group.Key, group => MapApplications(group));
         return areas.Select(area =>
         {
-            clientMap.TryGetValue(area.Id, out var client);
-            return MapArea(area, counts.TryGetValue(area.Id, out var count) ? count : 0, client.ClientId == 0 ? null : client.ClientId, client.Audience);
+            applicationsByArea.TryGetValue(area.Id, out var applications);
+            return MapArea(area, counts.TryGetValue(area.Id, out var count) ? count : 0, applications);
         }).ToList();
     }
 
@@ -50,9 +52,9 @@ public sealed class AreaAdminService : IAdminAreaService
             return null;
         }
         var count = await _repository.GetAreaUserCountAsync(areaId, cancellationToken);
-        var clientMap = await _repository.GetAreaClientMappingAsync(cancellationToken);
-        clientMap.TryGetValue(areaId, out var client);
-        return MapArea(area, count, client.ClientId == 0 ? null : client.ClientId, client.Audience);
+        var applications = MapApplications((await _repository.GetActiveAreaRoutesAsync(cancellationToken))
+            .Where(route => route.AreaId == areaId));
+        return MapArea(area, count, applications);
     }
 
     async Task<int> IAdminAreaService.CreateAreaAsync(string name, CancellationToken cancellationToken)
@@ -68,12 +70,27 @@ public sealed class AreaAdminService : IAdminAreaService
     Task IAdminAreaService.DeleteAreaAsync(int areaId, CancellationToken cancellationToken)
         => _repository.DeleteAsync(areaId, cancellationToken);
 
-    private static AreaAdminDto MapArea(Area area, int userCount, int? clientId = null, string? clientName = null) => new()
+    private static AreaAdminDto MapArea(
+        Area area,
+        int userCount,
+        IReadOnlyCollection<AreaApplicationAdminDto>? applications = null) => new()
     {
         Id = area.Id,
         Name = area.Name,
         UserCount = userCount,
-        ClientId = clientId,
-        ClientName = clientName
+        Applications = applications ?? Array.Empty<AreaApplicationAdminDto>()
     };
+
+    private static IReadOnlyCollection<AreaApplicationAdminDto> MapApplications(IEnumerable<AreaRoute> routes) =>
+        routes
+            .Where(route => route.ClientId.HasValue)
+            .OrderBy(route => route.Priority)
+            .ThenBy(route => route.Id)
+            .Select(route => new AreaApplicationAdminDto
+            {
+                ClientId = route.ClientId!.Value,
+                ClientName = route.Client?.Audience ?? route.Client?.ClientId ?? string.Empty,
+                Priority = route.Priority
+            })
+            .ToArray();
 }

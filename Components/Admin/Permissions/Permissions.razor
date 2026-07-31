@@ -42,14 +42,14 @@
             {
                 <RadzenProgressBar Mode="ProgressBarMode.Indeterminate" Style="width:100%" />
             }
-            else if (!_selectedAreaHasClient)
+            else if (!_selectedAreaHasApplications)
             {
                 <RadzenAlert AlertStyle="AlertStyle.Warning" Shade="Shade.Lighter" AllowClose="false">
                     <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem" Wrap="FlexWrap.Wrap">
                         <RadzenIcon Icon="link_off" />
                         <span>
-                            El área <strong>@_selectedAreaName</strong> no tiene una aplicación asignada.
-                            Para poder configurar sus permisos, primero asígnale una aplicación desde la sección correspondiente.
+                            El área <strong>@_selectedAreaName</strong> no tiene aplicaciones activas asignadas.
+                            Para poder configurar sus permisos, primero asígnale o activa una aplicación desde la sección correspondiente.
                         </span>
                         <a href="/admin/routes" style="color:var(--rz-warning-dark); font-weight:600; text-decoration:underline;">Ir a Rutas →</a>
                     </RadzenStack>
@@ -70,7 +70,7 @@
                 @if (!_vm.MatrixRows.Any())
                 {
                     <RadzenAlert AlertStyle="AlertStyle.Warning" Shade="Shade.Lighter" AllowClose="false">
-                        No hay páginas registradas en el sistema.
+                        No hay páginas registradas para las aplicaciones activas del área.
                     </RadzenAlert>
                 }
                 else
@@ -142,4 +142,3 @@
     </RadzenColumn>
 
 </RadzenRow>
-

@@ -16,7 +16,7 @@ public partial class Permissions : ComponentBase
     private PermissionsViewModel _vm = null!;
     private int _selectedAreaId;
     private string _selectedAreaName = string.Empty;
-    private bool _selectedAreaHasClient;
+    private bool _selectedAreaHasApplications;
 
     private bool IsLoading { get; set; }
     private bool IsLoadingMatrix { get; set; }
@@ -50,14 +50,14 @@ public partial class Permissions : ComponentBase
         _selectedAreaId = areaId;
         var area = _vm.Areas.FirstOrDefault(a => a.Id == areaId);
         _selectedAreaName = area?.Name ?? string.Empty;
-        _selectedAreaHasClient = area?.ClientId.HasValue == true;
+        _selectedAreaHasApplications = area?.Applications.Count > 0;
         await LoadMatrixAsync();
     }
 
     private async Task LoadMatrixAsync()
     {
         if (_selectedAreaId == 0) return;
-        if (!_selectedAreaHasClient) { StateHasChanged(); return; }
+        if (!_selectedAreaHasApplications) { StateHasChanged(); return; }
 
         IsLoadingMatrix = true;
         StateHasChanged();
