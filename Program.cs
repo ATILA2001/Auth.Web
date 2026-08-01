@@ -50,12 +50,34 @@ builder.Services.AddRadzenComponents();
 builder.Services.Configure<AdOptions>(builder.Configuration.GetSection("ActiveDirectory"));
 builder.Services.Configure<TestUsersOptions>(builder.Configuration.GetSection("TestUsers"));
 
-var sharedCookieName = builder.Configuration["SharedCookie:Name"];
+// El nombre de la cookie y el ApplicationName del keyring definen el contrato del SSO:
+// si difieren de los de las apps cliente (SAF/SAI/Plani) el login falla en silencio.
+var sharedCookieName = RequireConfig(builder.Configuration, "SharedCookie:Name");
+var dataProtectionAppName = RequireConfig(builder.Configuration, "SharedCookie:ApplicationName");
+// Domain es opcional: sin valor la cookie queda acotada al host actual (dev sin subdominios).
 var sharedCookieDomain = builder.Configuration["SharedCookie:Domain"];
-var dataProtectionAppName = builder.Configuration["SharedCookie:ApplicationName"];
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+var connectionString = RequireConnectionString(builder.Configuration, "DefaultConnection");
+
+static string RequireConfig(IConfiguration cfg, string key)
+{
+    var value = cfg[key];
+    if (string.IsNullOrWhiteSpace(value))
+        throw new InvalidOperationException(
+            $"Configuration value '{key}' not found or empty. " +
+            "Configuralo por variable de entorno o user-secrets antes de iniciar la aplicación.");
+    return value;
+}
+
+static string RequireConnectionString(IConfiguration cfg, string name)
+{
+    var cs = cfg.GetConnectionString(name);
+    if (string.IsNullOrWhiteSpace(cs))
+        throw new InvalidOperationException(
+            $"Connection string '{name}' not found or empty. " +
+            "Configurala por variable de entorno o user-secrets antes de iniciar la aplicación.");
+    return cs;
+}
 
 builder.Services.AddDbContextFactory<AuthDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddDbContext<AuthDbContext>(
@@ -75,7 +97,7 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 
 builder.Services.AddDataProtection()
     .PersistKeysToDbContext<AuthDbContext>()
-    .SetApplicationName(dataProtectionAppName ?? string.Empty);
+    .SetApplicationName(dataProtectionAppName);
 
 builder.Services.AddAuthentication(options =>
     {
