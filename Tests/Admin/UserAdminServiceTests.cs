@@ -236,4 +236,62 @@ public class UserAdminServiceTests
         Assert.Equal(areaId, Assert.Single(await verify.UserAreas.ToListAsync()).AreaId);
         Assert.Equal(clientBId, Assert.Single(await verify.UserApplications.ToListAsync()).ClientId);
     }
+
+    [Fact]
+    public async Task UpdateUserAccessAsync_Does_Not_Persist_Access_When_Adding_Roles_Fails()
+    {
+        var factory = CreateFactory();
+        int currentAreaId;
+        int requestedAreaId;
+        await using (var seed = factory.CreateDbContext())
+        {
+            var user = new ApplicationUser { Id = "user-role-error", UserName = "user-role-error" };
+            var currentArea = new Area { Name = "Área actual" };
+            var requestedArea = new Area { Name = "Área solicitada" };
+            seed.AddRange(user, currentArea, requestedArea);
+            await seed.SaveChangesAsync();
+            currentAreaId = currentArea.Id;
+            requestedAreaId = requestedArea.Id;
+            seed.UserAreas.Add(new UserArea { UserId = user.Id, AreaId = currentAreaId });
+            await seed.SaveChangesAsync();
+        }
+
+        var userManager = CreateUserManagerMock();
+        var userRef = new ApplicationUser { Id = "user-role-error", UserName = "user-role-error" };
+        userManager.Setup(manager => manager.FindByIdAsync(userRef.Id)).ReturnsAsync(userRef);
+        userManager.Setup(manager => manager.GetRolesAsync(userRef)).ReturnsAsync(new List<string> { "RoleA" });
+        userManager
+            .Setup(manager => manager.AddToRolesAsync(
+                userRef,
+                It.Is<IEnumerable<string>>(roles => roles.Single() == "RoleB")))
+            .ReturnsAsync(IdentityResult.Failed(new IdentityError { Description = "No se pudo asignar RoleB." }));
+        var routingRepository = new Mock<IRoutingRepository>();
+        routingRepository
+            .Setup(repository => repository.GetClientIdsForAreasAsync(
+                It.IsAny<IEnumerable<int>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<string>());
+        var auditService = new Mock<IPermissionAuditService>();
+        var service = new UserAdminService(
+            new UserAdminRepository(factory),
+            routingRepository.Object,
+            userManager.Object,
+            auditService.Object);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateUserAccessAsync(
+                userRef.Id,
+                new[] { "RoleB" },
+                new[] { requestedAreaId },
+                Array.Empty<string>()));
+
+        Assert.Equal("No se pudo asignar RoleB.", exception.Message);
+        await using var verify = factory.CreateDbContext();
+        Assert.Equal(currentAreaId, Assert.Single(await verify.UserAreas.ToListAsync()).AreaId);
+        auditService.Verify(
+            audit => audit.IncrementUserPermissionVersionAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
 }

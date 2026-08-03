@@ -7,6 +7,7 @@ using Auth.Web.Repositories.Abstractions;
 using Auth.Web.Repositories.Abstractions.Admin;
 using Auth.Web.Repositories.Implementations;
 using Auth.Web.Repositories.Implementations.Admin;
+using Auth.Web.Services.Abstractions.Permissions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Xunit;
@@ -31,6 +32,13 @@ public class RoutingAdminServiceTests
         services.AddScoped<IAreaAdminRepository, AreaAdminRepository>();
         services.AddScoped<IAreaRepository, AreaRepository>();
         services.AddScoped<IRoutingAdminRepository, RoutingAdminRepository>();
+        var permissionAuditService = new Mock<IPermissionAuditService>();
+        permissionAuditService
+            .Setup(service => service.IncrementAreaPermissionVersionAsync(
+                It.IsAny<int>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        services.AddScoped<IPermissionAuditService>(_ => permissionAuditService.Object);
         services.AddScoped<IAdminRoutingService, RoutingAdminService>();
         var provider = services.BuildServiceProvider();
 
@@ -54,6 +62,90 @@ public class RoutingAdminServiceTests
         var routes = await admin.GetRoutesAsync();
         Assert.Single(routes);
         Assert.Contains(routes, r => r.AreaName == "IT");
+        permissionAuditService.Verify(
+            service => service.IncrementAreaPermissionVersionAsync(
+                area.Id,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateRouteAsync_Invalidates_Previous_And_New_Areas()
+    {
+        var repository = new Mock<IRoutingAdminRepository>();
+        repository
+            .Setup(repo => repo.GetRouteAsync(7, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AreaRoute { Id = 7, AreaId = 1, ClientId = 10 });
+        repository
+            .Setup(repo => repo.UpdateRouteAsync(
+                7,
+                2,
+                10,
+                1,
+                true,
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var client = new ApplicationClient { Id = 10, ClientId = "app", Audience = "app" };
+        var clientService = new Mock<IClientService>();
+        clientService.Setup(service => service.GetAsync(client.ClientId)).ReturnsAsync(client);
+        var clientRepository = new Mock<IClientAdminRepository>();
+        clientRepository
+            .Setup(repo => repo.GetClientAsync(client.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(client);
+        var permissionAuditService = new Mock<IPermissionAuditService>();
+        permissionAuditService
+            .Setup(service => service.IncrementAreaPermissionVersionAsync(
+                It.IsAny<int>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var service = new RoutingAdminService(
+            repository.Object,
+            clientService.Object,
+            clientRepository.Object,
+            new Mock<IAreaRepository>().Object,
+            permissionAuditService.Object);
+
+        await service.UpdateRouteAsync(7, 2, 10, 1, true);
+
+        permissionAuditService.Verify(
+            audit => audit.IncrementAreaPermissionVersionAsync(1, It.IsAny<CancellationToken>()),
+            Times.Once);
+        permissionAuditService.Verify(
+            audit => audit.IncrementAreaPermissionVersionAsync(2, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteRouteAsync_Invalidates_Route_Area()
+    {
+        var repository = new Mock<IRoutingAdminRepository>();
+        repository
+            .Setup(repo => repo.GetRouteAsync(7, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AreaRoute { Id = 7, AreaId = 1, ClientId = 10 });
+        repository
+            .Setup(repo => repo.DeleteRouteAsync(7, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var permissionAuditService = new Mock<IPermissionAuditService>();
+        permissionAuditService
+            .Setup(service => service.IncrementAreaPermissionVersionAsync(
+                It.IsAny<int>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var service = new RoutingAdminService(
+            repository.Object,
+            new Mock<IClientService>().Object,
+            new Mock<IClientAdminRepository>().Object,
+            new Mock<IAreaRepository>().Object,
+            permissionAuditService.Object);
+
+        await service.DeleteRouteAsync(7);
+
+        repository.Verify(
+            repo => repo.DeleteRouteAsync(7, It.IsAny<CancellationToken>()),
+            Times.Once);
+        permissionAuditService.Verify(
+            audit => audit.IncrementAreaPermissionVersionAsync(1, It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
@@ -70,6 +162,13 @@ public class RoutingAdminServiceTests
         services.AddScoped<IAreaAdminRepository, AreaAdminRepository>();
         services.AddScoped<IAreaRepository, AreaRepository>();
         services.AddScoped<IRoutingAdminRepository, RoutingAdminRepository>();
+        var permissionAuditService = new Mock<IPermissionAuditService>();
+        permissionAuditService
+            .Setup(service => service.IncrementAreaPermissionVersionAsync(
+                It.IsAny<int>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        services.AddScoped<IPermissionAuditService>(_ => permissionAuditService.Object);
         services.AddScoped<IAdminRoutingService, RoutingAdminService>();
         var provider = services.BuildServiceProvider();
 
@@ -122,5 +221,11 @@ public class RoutingAdminServiceTests
             Assert.Contains(routes, route => route.Id == secondRouteId && route.ClientId == secondClient.Id && route.Priority == 5 && route.IsActive);
             Assert.Contains(routes, route => route.ClientId == thirdClient.Id && route.Priority == 6 && route.IsActive);
         }
+
+        permissionAuditService.Verify(
+            service => service.IncrementAreaPermissionVersionAsync(
+                area.Id,
+                It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
     }
 }

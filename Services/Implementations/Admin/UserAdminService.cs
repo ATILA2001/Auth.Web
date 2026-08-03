@@ -216,22 +216,38 @@ public sealed class UserAdminService : IAdminUserService
         if (isActive.HasValue)
         {
             user.IsActive = isActive.Value;
-            var activeResult = await _userManager.UpdateAsync(user);
-            if (!activeResult.Succeeded)
-            {
-                var errors = string.Join("; ", activeResult.Errors.Select(error => error.Description));
-                throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors)
-                    ? "No se pudo actualizar el estado del usuario."
-                    : errors);
-            }
+            EnsureIdentitySucceeded(
+                await _userManager.UpdateAsync(user),
+                "No se pudo actualizar el estado del usuario.");
         }
 
         var currentRoles = await _userManager.GetRolesAsync(user);
         var desiredRoles = Normalize(roles);
         var toAddRoles = desiredRoles.Except(currentRoles, StringComparer.OrdinalIgnoreCase).ToArray();
         var toRemoveRoles = currentRoles.Except(desiredRoles, StringComparer.OrdinalIgnoreCase).ToArray();
-        if (toAddRoles.Length > 0) await _userManager.AddToRolesAsync(user, toAddRoles);
-        if (toRemoveRoles.Length > 0) await _userManager.RemoveFromRolesAsync(user, toRemoveRoles);
+        if (toAddRoles.Length > 0)
+        {
+            EnsureIdentitySucceeded(
+                await _userManager.AddToRolesAsync(user, toAddRoles),
+                "No se pudieron agregar los roles del usuario.");
+        }
+        if (toRemoveRoles.Length > 0)
+        {
+            EnsureIdentitySucceeded(
+                await _userManager.RemoveFromRolesAsync(user, toRemoveRoles),
+                "No se pudieron quitar los roles del usuario.");
+        }
+    }
+
+    private static void EnsureIdentitySucceeded(IdentityResult result, string fallbackMessage)
+    {
+        if (result.Succeeded)
+        {
+            return;
+        }
+
+        var errors = string.Join("; ", result.Errors.Select(error => error.Description));
+        throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors) ? fallbackMessage : errors);
     }
 
     private static string[] Normalize(IEnumerable<string> values) =>
