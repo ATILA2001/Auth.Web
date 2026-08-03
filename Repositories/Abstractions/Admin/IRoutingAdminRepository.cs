@@ -8,5 +8,6 @@ public interface IRoutingAdminRepository
     Task<AreaRoute?> GetRouteAsync(int id, CancellationToken ct = default);
     Task<int> CreateRouteAsync(int areaId, int clientId, int priority, bool isActive, CancellationToken ct = default);
     Task UpdateRouteAsync(int id, int areaId, int clientId, int priority, bool isActive, CancellationToken ct = default);
+    Task SyncAreaRoutesAsync(int areaId, IReadOnlyCollection<(int ClientId, int Priority, bool IsActive)> routes, CancellationToken ct = default);
     Task DeleteRouteAsync(int id, CancellationToken ct = default);
 }

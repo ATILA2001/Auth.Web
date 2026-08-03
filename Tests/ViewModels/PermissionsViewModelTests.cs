@@ -26,14 +26,24 @@ public class PermissionsViewModelTests
 
     private static List<AreaAdminDto> DefaultAreas() =>
     [
-        new() { Id = 1, Name = "Redeterminaciones" },
-        new() { Id = 2, Name = "Presupuesto" }
+        new()
+        {
+            Id = 1,
+            Name = "Redeterminaciones",
+            Applications = [new() { ClientId = 10, ClientName = "SAI", Priority = 1 }]
+        },
+        new()
+        {
+            Id = 2,
+            Name = "Presupuesto",
+            Applications = [new() { ClientId = 20, ClientName = "PLAFI", Priority = 1 }]
+        }
     ];
 
     private static List<PageAdminDto> DefaultPages() =>
     [
-        new() { Id = 1, Name = "Dashboard", Url = "/dashboard", ClientName = "SAI" },
-        new() { Id = 2, Name = "Settings", Url = "/settings", ClientName = "SAI" }
+        new() { Id = 1, Name = "Dashboard", Url = "/dashboard", ClientId = 10, ClientName = "SAI" },
+        new() { Id = 2, Name = "Settings", Url = "/settings", ClientId = 10, ClientName = "SAI" }
     ];
 
     private static List<ActionPermissionAdminDto> DefaultActions() =>
@@ -143,6 +153,61 @@ public class PermissionsViewModelTests
         await vm.LoadMatrixForAreaAsync(1);
 
         Assert.Equal(2, vm.MatrixRows.Count);
+    }
+
+    [Fact]
+    public async Task LoadMatrixForAreaAsync_Includes_Pages_From_Every_Area_Application()
+    {
+        SetupMasterData(
+            areas:
+            [
+                new()
+                {
+                    Id = 1,
+                    Name = "Redeterminaciones",
+                    Applications =
+                    [
+                        new() { ClientId = 10, ClientName = "SAI", Priority = 1 },
+                        new() { ClientId = 20, ClientName = "PLAFI", Priority = 2 }
+                    ]
+                }
+            ],
+            pages:
+            [
+                new() { Id = 1, Name = "SAI Dashboard", ClientId = 10, ClientName = "SAI" },
+                new() { Id = 2, Name = "PLAFI Dashboard", ClientId = 20, ClientName = "PLAFI" },
+                new() { Id = 3, Name = "Otra aplicación", ClientId = 30, ClientName = "OTRA" }
+            ]);
+        _permissionServiceMock
+            .Setup(s => s.GetPermissionsByAreaAsync(1, default))
+            .ReturnsAsync(new List<AreaPagePermissionAdminDto>
+            {
+                new() { Id = 15, AreaId = 1, PageId = 2, ActionPermissionId = 1 }
+            });
+        var vm = CreateViewModel();
+        await vm.LoadAsync();
+
+        await vm.LoadMatrixForAreaAsync(1);
+
+        Assert.Equal([1, 2], vm.MatrixRows.Select(row => row.PageId).OrderBy(id => id));
+        Assert.DoesNotContain(vm.MatrixRows, row => row.PageId == 3);
+        Assert.True(vm.MatrixRows.Single(row => row.PageId == 2).IsEnabled(1));
+    }
+
+    [Fact]
+    public async Task LoadMatrixForAreaAsync_Produces_Empty_Matrix_When_Area_Has_No_Applications()
+    {
+        SetupMasterData(
+            areas: [new() { Id = 1, Name = "Sin aplicación" }]);
+        _permissionServiceMock
+            .Setup(s => s.GetPermissionsByAreaAsync(1, default))
+            .ReturnsAsync(new List<AreaPagePermissionAdminDto>());
+        var vm = CreateViewModel();
+        await vm.LoadAsync();
+
+        await vm.LoadMatrixForAreaAsync(1);
+
+        Assert.Empty(vm.MatrixRows);
     }
 
     [Fact]

@@ -23,27 +23,40 @@ public sealed class RoutingRepository : IRoutingRepository
             .ToListAsync(ct);
     }
 
-    public async Task<AreaRoute?> GetFirstActiveRouteForAreasAsync(IEnumerable<int> areaIds, CancellationToken ct = default)
+    public async Task<IReadOnlyCollection<int>> GetUserApplicationClientIdsAsync(string userId, CancellationToken ct = default)
+    {
+        return await _db.UserApplications
+            .AsNoTracking()
+            .Where(ua => ua.UserId == userId)
+            .Select(ua => ua.ClientId)
+            .ToListAsync(ct);
+    }
+
+    public async Task<AreaRoute?> GetFirstActiveRouteForAreasAsync(IEnumerable<int> areaIds, IEnumerable<int> clientIds, CancellationToken ct = default)
     {
         var ids = areaIds?.ToArray() ?? Array.Empty<int>();
-        if (ids.Length == 0) return null;
+        var allowedClientIds = clientIds?.ToArray() ?? Array.Empty<int>();
+        if (ids.Length == 0 || allowedClientIds.Length == 0) return null;
 
         return await _db.AreaRoutes
             .AsNoTracking()
-            .Where(r => r.IsActive && r.AreaId.HasValue && r.ClientId.HasValue && ids.Contains(r.AreaId.Value))
+            .Where(r => r.IsActive && r.AreaId.HasValue && r.ClientId.HasValue
+                && ids.Contains(r.AreaId.Value) && allowedClientIds.Contains(r.ClientId.Value))
             .Include(r => r.Client)
             .OrderBy(r => r.Priority)
             .FirstOrDefaultAsync(ct);
     }
 
-    public async Task<IReadOnlyList<AreaRoute>> GetDistinctActiveRoutesForAreasAsync(IEnumerable<int> areaIds, CancellationToken ct = default)
+    public async Task<IReadOnlyList<AreaRoute>> GetDistinctActiveRoutesForAreasAsync(IEnumerable<int> areaIds, IEnumerable<int> clientIds, CancellationToken ct = default)
     {
         var ids = areaIds?.ToArray() ?? Array.Empty<int>();
-        if (ids.Length == 0) return [];
+        var allowedClientIds = clientIds?.ToArray() ?? Array.Empty<int>();
+        if (ids.Length == 0 || allowedClientIds.Length == 0) return [];
 
         var allRoutes = await _db.AreaRoutes
             .AsNoTracking()
-            .Where(r => r.IsActive && r.AreaId.HasValue && r.ClientId.HasValue && ids.Contains(r.AreaId.Value))
+            .Where(r => r.IsActive && r.AreaId.HasValue && r.ClientId.HasValue
+                && ids.Contains(r.AreaId.Value) && allowedClientIds.Contains(r.ClientId.Value))
             .Include(r => r.Client)
             .OrderBy(r => r.Priority)
             .ToListAsync(ct);
@@ -53,6 +66,20 @@ public sealed class RoutingRepository : IRoutingRepository
             .GroupBy(r => r.ClientId)
             .Select(g => g.First())
             .ToList();
+    }
+
+    public async Task<IReadOnlyCollection<string>> GetClientIdsForAreasAsync(IEnumerable<int> areaIds, CancellationToken ct = default)
+    {
+        var ids = areaIds?.Distinct().ToArray() ?? Array.Empty<int>();
+        if (ids.Length == 0) return Array.Empty<string>();
+
+        return await _db.AreaRoutes
+            .AsNoTracking()
+            .Where(route => route.AreaId.HasValue && route.ClientId.HasValue && ids.Contains(route.AreaId.Value))
+            .Where(route => route.Client != null)
+            .Select(route => route.Client!.ClientId)
+            .Distinct()
+            .ToListAsync(ct);
     }
 
     public async Task<IReadOnlyDictionary<string, int>> GetDefaultAreaIdPerClientAsync(IEnumerable<string> clientIds, CancellationToken ct = default)

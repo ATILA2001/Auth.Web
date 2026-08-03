@@ -31,14 +31,15 @@ public sealed class RoutingService : IRoutingService
         }
 
         var areaIds = await _repository.GetUserAreaIdsAsync(userId, ct);
+        var clientIds = await _repository.GetUserApplicationClientIdsAsync(userId, ct);
 
-        if (areaIds.Count == 0)
+        if (areaIds.Count == 0 || clientIds.Count == 0)
         {
-            _logger.LogInformation("Routing: usuario {UserId} sin áreas asignadas", userId);
+            _logger.LogInformation("Routing: usuario {UserId} sin áreas o aplicaciones asignadas", userId);
             return null;
         }
 
-        var rule = await _repository.GetFirstActiveRouteForAreasAsync(areaIds, ct);
+        var rule = await _repository.GetFirstActiveRouteForAreasAsync(areaIds, clientIds, ct);
 
         if (rule is null)
         {
@@ -69,10 +70,11 @@ public sealed class RoutingService : IRoutingService
             return [];
 
         var areaIds = await _repository.GetUserAreaIdsAsync(userId, ct);
-        if (areaIds.Count == 0)
+        var clientIds = await _repository.GetUserApplicationClientIdsAsync(userId, ct);
+        if (areaIds.Count == 0 || clientIds.Count == 0)
             return [];
 
-        var routes = await _repository.GetDistinctActiveRoutesForAreasAsync(areaIds, ct);
+        var routes = await _repository.GetDistinctActiveRoutesForAreasAsync(areaIds, clientIds, ct);
 
         var result = new List<(string ClientId, string ReturnUrl)>();
         foreach (var route in routes)

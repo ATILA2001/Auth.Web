@@ -35,7 +35,16 @@ public sealed class PermissionRepository : IPermissionRepository
             .Where(ap => areaIds.Contains(ap.AreaId));
 
         if (clientId.HasValue)
-            query = query.Where(ap => ap.Page != null && ap.Page.ClientId == clientId.Value);
+        {
+            var requestedClientId = clientId.Value;
+            query = query.Where(ap =>
+                ap.Page != null &&
+                ap.Page.ClientId == requestedClientId &&
+                _db.AreaRoutes.Any(route =>
+                    route.IsActive &&
+                    route.AreaId == ap.AreaId &&
+                    route.ClientId == requestedClientId));
+        }
 
         return await query.ToListAsync(ct);
     }

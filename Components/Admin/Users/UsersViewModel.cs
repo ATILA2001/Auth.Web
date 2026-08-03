@@ -33,21 +33,29 @@ public sealed class UsersViewModel
     private readonly IAdminRoleService _roleService;
     private readonly IAdminAreaService _areaService;
     private readonly IAdminClientService _clientService;
+    private readonly IAdminRoutingService _routingService;
     private List<string> _selectedRoles = new();
     private List<int> _selectedAreaIds = new();
     private List<string> _selectedClientIds = new();
     private bool _selectedIsActive = true;
 
-    public UsersViewModel(IAdminUserService userService, IAdminRoleService roleService, IAdminAreaService areaService, IAdminClientService clientService)
+    public UsersViewModel(
+        IAdminUserService userService,
+        IAdminRoleService roleService,
+        IAdminAreaService areaService,
+        IAdminClientService clientService,
+        IAdminRoutingService routingService)
     {
         ArgumentNullException.ThrowIfNull(userService);
         ArgumentNullException.ThrowIfNull(roleService);
         ArgumentNullException.ThrowIfNull(areaService);
         ArgumentNullException.ThrowIfNull(clientService);
+        ArgumentNullException.ThrowIfNull(routingService);
         _userService = userService;
         _roleService = roleService;
         _areaService = areaService;
         _clientService = clientService;
+        _routingService = routingService;
     }
 
     public List<UserAdminDto> Users { get; private set; } = new();
@@ -55,6 +63,7 @@ public sealed class UsersViewModel
     public List<RoleAdminDto> AllRoles { get; private set; } = new();
     public List<AreaAdminDto> AllAreas { get; private set; } = new();
     public List<ApplicationClientAdminDto> AllClients { get; private set; } = new();
+    public List<AreaRouteAdminDto> AllRoutes { get; private set; } = new();
 
     public List<string> SelectedRoles
     {
@@ -86,6 +95,7 @@ public sealed class UsersViewModel
         AllRoles = (await _roleService.GetRolesAsync()).ToList();
         AllAreas = (await _areaService.GetAreasAsync()).ToList();
         AllClients = (await _clientService.GetClientsAsync()).ToList();
+        AllRoutes = (await _routingService.GetRoutesAsync()).ToList();
     }
 
     public void BeginEdit(UserAdminDto user)
@@ -128,9 +138,14 @@ public sealed class UsersViewModel
         try
         {
             var userName = string.IsNullOrWhiteSpace(SelectedUser.UserName) ? "(sin nombre)" : SelectedUser.UserName;
-            await _userService.UpdateUserRolesAndAreasAsync(SelectedUser.Id, SelectedRoles, SelectedAreaIds, SelectedIsActive);
+            await _userService.UpdateUserAccessAsync(
+                SelectedUser.Id,
+                SelectedRoles,
+                SelectedAreaIds,
+                SelectedClientIds,
+                SelectedIsActive);
             SelectedUser = null;
-            return UsersVmResult.Success("Usuario actualizado", $"Se actualizaron roles/áreas de {userName}.");
+            return UsersVmResult.Success("Usuario actualizado", $"Se actualizaron roles, áreas y aplicaciones de {userName}.");
         }
         catch (Exception ex)
         {
@@ -145,7 +160,41 @@ public sealed class UsersViewModel
             return UsersVmResult.ValidationFailed("Validación", "Debe seleccionar al menos un rol.");
         }
 
+        var availableClientIds = GetAvailableClients(SelectedAreaIds)
+            .Select(client => client.ClientId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var invalidClientIds = SelectedClientIds
+            .Where(clientId => !availableClientIds.Contains(clientId))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (invalidClientIds.Length > 0)
+        {
+            return UsersVmResult.ValidationFailed(
+                "Validación",
+                $"Las aplicaciones {string.Join(", ", invalidClientIds)} no pertenecen a las áreas seleccionadas.");
+        }
+
         return UsersVmResult.Success("Válido", "", requiresReload: false);
+    }
+
+    public IReadOnlyCollection<ApplicationClientAdminDto> GetAvailableClients(IEnumerable<int> areaIds)
+    {
+        var selectedAreaIds = areaIds?.ToHashSet() ?? new HashSet<int>();
+        if (selectedAreaIds.Count == 0)
+        {
+            return Array.Empty<ApplicationClientAdminDto>();
+        }
+
+        var clientIdentifiers = AllRoutes
+            .Where(route => route.AreaId.HasValue && selectedAreaIds.Contains(route.AreaId.Value))
+            .Select(route => route.ClientIdentifier)
+            .Where(clientId => !string.IsNullOrWhiteSpace(clientId))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return AllClients
+            .Where(client => clientIdentifiers.Contains(client.ClientId))
+            .OrderBy(client => client.ClientId, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     public async Task<UsersVmResult> DeleteAsync(string userId)

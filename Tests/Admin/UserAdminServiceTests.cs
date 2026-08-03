@@ -155,4 +155,143 @@ public class UserAdminServiceTests
         Assert.False(userRef.IsActive);
         umMock.Verify(m => m.UpdateAsync(It.Is<ApplicationUser>(u => u.Id == "user-2" && !u.IsActive)), Times.Once);
     }
+
+    [Fact]
+    public async Task GetUsersAsync_Returns_Explicitly_Assigned_Applications()
+    {
+        var factory = CreateFactory();
+        await using (var seed = factory.CreateDbContext())
+        {
+            var user = new ApplicationUser { Id = "user-apps", UserName = "user-apps" };
+            var area = new Area { Name = "Area multi app" };
+            var clientA = new ApplicationClient { ClientId = "app-a", Audience = "app-a" };
+            var clientB = new ApplicationClient { ClientId = "app-b", Audience = "app-b" };
+            seed.AddRange(user, area, clientA, clientB);
+            await seed.SaveChangesAsync();
+            seed.UserAreas.Add(new UserArea { UserId = user.Id, AreaId = area.Id });
+            seed.AreaRoutes.AddRange(
+                new AreaRoute { AreaId = area.Id, ClientId = clientA.Id, IsActive = true, Priority = 1 },
+                new AreaRoute { AreaId = area.Id, ClientId = clientB.Id, IsActive = true, Priority = 2 });
+            seed.UserApplications.Add(new UserApplication { UserId = user.Id, ClientId = clientB.Id });
+            await seed.SaveChangesAsync();
+        }
+
+        var userManager = CreateUserManagerMock();
+        var service = new UserAdminService(
+            new UserAdminRepository(factory),
+            new Mock<IRoutingRepository>().Object,
+            userManager.Object,
+            new Mock<IPermissionAuditService>().Object);
+
+        var userDto = Assert.Single(await service.GetUsersAsync());
+
+        Assert.Equal(new[] { "app-b" }, userDto.ClientIds);
+    }
+
+    [Fact]
+    public async Task UpdateUserAccessAsync_Persists_Areas_And_Explicit_Applications()
+    {
+        var factory = CreateFactory();
+        int areaId;
+        int clientBId;
+        await using (var seed = factory.CreateDbContext())
+        {
+            var user = new ApplicationUser { Id = "user-access", UserName = "user-access" };
+            var area = new Area { Name = "Area multi app" };
+            var clientA = new ApplicationClient { ClientId = "app-a", Audience = "app-a" };
+            var clientB = new ApplicationClient { ClientId = "app-b", Audience = "app-b" };
+            seed.AddRange(user, area, clientA, clientB);
+            await seed.SaveChangesAsync();
+            areaId = area.Id;
+            clientBId = clientB.Id;
+        }
+
+        var userManager = CreateUserManagerMock();
+        var userRef = new ApplicationUser { Id = "user-access", UserName = "user-access" };
+        userManager.Setup(manager => manager.FindByIdAsync(userRef.Id)).ReturnsAsync(userRef);
+        userManager.Setup(manager => manager.GetRolesAsync(userRef)).ReturnsAsync(new List<string> { "Operador" });
+        var routingRepository = new Mock<IRoutingRepository>();
+        routingRepository
+            .Setup(repository => repository.GetClientIdsForAreasAsync(
+                It.Is<IEnumerable<int>>(ids => ids.Single() == areaId),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { "app-a", "app-b" });
+        var auditService = new Mock<IPermissionAuditService>();
+        auditService
+            .Setup(service => service.IncrementUserPermissionVersionAsync(userRef.Id, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var service = new UserAdminService(
+            new UserAdminRepository(factory),
+            routingRepository.Object,
+            userManager.Object,
+            auditService.Object);
+
+        await service.UpdateUserAccessAsync(
+            userRef.Id,
+            new[] { "Operador" },
+            new[] { areaId },
+            new[] { "app-b" });
+
+        await using var verify = factory.CreateDbContext();
+        Assert.Equal(areaId, Assert.Single(await verify.UserAreas.ToListAsync()).AreaId);
+        Assert.Equal(clientBId, Assert.Single(await verify.UserApplications.ToListAsync()).ClientId);
+    }
+
+    [Fact]
+    public async Task UpdateUserAccessAsync_Does_Not_Persist_Access_When_Adding_Roles_Fails()
+    {
+        var factory = CreateFactory();
+        int currentAreaId;
+        int requestedAreaId;
+        await using (var seed = factory.CreateDbContext())
+        {
+            var user = new ApplicationUser { Id = "user-role-error", UserName = "user-role-error" };
+            var currentArea = new Area { Name = "Área actual" };
+            var requestedArea = new Area { Name = "Área solicitada" };
+            seed.AddRange(user, currentArea, requestedArea);
+            await seed.SaveChangesAsync();
+            currentAreaId = currentArea.Id;
+            requestedAreaId = requestedArea.Id;
+            seed.UserAreas.Add(new UserArea { UserId = user.Id, AreaId = currentAreaId });
+            await seed.SaveChangesAsync();
+        }
+
+        var userManager = CreateUserManagerMock();
+        var userRef = new ApplicationUser { Id = "user-role-error", UserName = "user-role-error" };
+        userManager.Setup(manager => manager.FindByIdAsync(userRef.Id)).ReturnsAsync(userRef);
+        userManager.Setup(manager => manager.GetRolesAsync(userRef)).ReturnsAsync(new List<string> { "RoleA" });
+        userManager
+            .Setup(manager => manager.AddToRolesAsync(
+                userRef,
+                It.Is<IEnumerable<string>>(roles => roles.Single() == "RoleB")))
+            .ReturnsAsync(IdentityResult.Failed(new IdentityError { Description = "No se pudo asignar RoleB." }));
+        var routingRepository = new Mock<IRoutingRepository>();
+        routingRepository
+            .Setup(repository => repository.GetClientIdsForAreasAsync(
+                It.IsAny<IEnumerable<int>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<string>());
+        var auditService = new Mock<IPermissionAuditService>();
+        var service = new UserAdminService(
+            new UserAdminRepository(factory),
+            routingRepository.Object,
+            userManager.Object,
+            auditService.Object);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateUserAccessAsync(
+                userRef.Id,
+                new[] { "RoleB" },
+                new[] { requestedAreaId },
+                Array.Empty<string>()));
+
+        Assert.Equal("No se pudo asignar RoleB.", exception.Message);
+        await using var verify = factory.CreateDbContext();
+        Assert.Equal(currentAreaId, Assert.Single(await verify.UserAreas.ToListAsync()).AreaId);
+        auditService.Verify(
+            audit => audit.IncrementUserPermissionVersionAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
 }

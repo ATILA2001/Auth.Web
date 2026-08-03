@@ -57,19 +57,25 @@ public sealed class UserAdminService : IAdminUserService
             .GroupBy(ua => ua.UserId)
             .ToDictionary(g => g.Key, g => g.Select(ua => ua.AreaId).Distinct().ToList());
 
-        var allAreaIds = areaIdsByUser.Values.SelectMany(ids => ids).Distinct().ToArray();
-        var clientIdByAreaId = await _routingRepository.GetClientIdByAreaIdAsync(allAreaIds, cancellationToken);
+        var userApplications = await _repository.GetUserApplicationsAsync(userIds, cancellationToken);
+        var clientIdsByUser = userApplications
+            .Where(application => application.Client is not null)
+            .GroupBy(application => application.UserId)
+            .ToDictionary(
+                group => group.Key,
+                group => group
+                    .Select(application => application.Client!.ClientId)
+                    .Where(clientId => !string.IsNullOrWhiteSpace(clientId))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(clientId => clientId, StringComparer.OrdinalIgnoreCase)
+                    .ToList());
 
         return users.Select(user =>
         {
             var userAreaIds = areaIdsByUser.TryGetValue(user.Id, out var ids) ? ids : new List<int>();
-            var clientIds = userAreaIds
-                .Select(id => clientIdByAreaId.TryGetValue(id, out var cid) ? cid : null)
-                .Where(cid => cid is not null)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(cid => cid, StringComparer.OrdinalIgnoreCase)
-                .Select(cid => cid!)
-                .ToList();
+            var clientIds = clientIdsByUser.TryGetValue(user.Id, out var assignedClientIds)
+                ? assignedClientIds
+                : new List<string>();
 
             return MapUser(
                 user,
@@ -103,8 +109,14 @@ public sealed class UserAdminService : IAdminUserService
         var areaIds = userAreas.Select(ua => ua.AreaId).Distinct().ToList();
         var areas = await _repository.GetAreasByIdsAsync(areaIds, cancellationToken);
         var areaMap = areas.ToDictionary(a => a.Id, a => a.Name);
+        var clientIds = (await _repository.GetUserApplicationsAsync(new[] { user.Id }, cancellationToken))
+            .Where(application => application.Client is not null && !string.IsNullOrWhiteSpace(application.Client.ClientId))
+            .Select(application => application.Client!.ClientId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(clientId => clientId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
-        return MapUser(user, roleList, areaIds, areaMap, new List<string>());
+        return MapUser(user, roleList, areaIds, areaMap, clientIds);
     }
 
     public async Task UpdateUserRolesAndAreasAsync(string userId, IEnumerable<string> roles, IEnumerable<int> areaIds, bool? isActive = null, CancellationToken cancellationToken = default)
@@ -112,53 +124,47 @@ public sealed class UserAdminService : IAdminUserService
         var user = await _userManager.FindByIdAsync(userId);
         if (user is null) return;
 
-        if (isActive.HasValue)
-        {
-            user.IsActive = isActive.Value;
-            var activeResult = await _userManager.UpdateAsync(user);
-            if (!activeResult.Succeeded)
-            {
-                var errors = string.Join("; ", activeResult.Errors.Select(e => e.Description));
-                throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors)
-                    ? "No se pudo actualizar el estado del usuario."
-                    : errors);
-            }
-        }
-
-        var currentRoles = await _userManager.GetRolesAsync(user);
-        var desiredRoles = roles.Distinct().ToArray();
-        var toAddRoles = desiredRoles.Except(currentRoles).ToArray();
-        var toRemoveRoles = currentRoles.Except(desiredRoles).ToArray();
-        if (toAddRoles.Length > 0) await _userManager.AddToRolesAsync(user, toAddRoles);
-        if (toRemoveRoles.Length > 0) await _userManager.RemoveFromRolesAsync(user, toRemoveRoles);
+        await UpdateUserIdentityAsync(user, roles, isActive);
 
         await _repository.UpdateUserAreasAsync(userId, areaIds, cancellationToken);
         await _auditService.IncrementUserPermissionVersionAsync(userId, cancellationToken);
     }
 
-    public async Task UpdateUserRolesAndClientAppsAsync(string userId, IEnumerable<string> roles, IEnumerable<string> clientIds, CancellationToken cancellationToken = default)
+    public async Task UpdateUserAccessAsync(
+        string userId,
+        IEnumerable<string> roles,
+        IEnumerable<int> areaIds,
+        IEnumerable<string> clientIds,
+        bool? isActive = null,
+        CancellationToken cancellationToken = default)
     {
         var user = await _userManager.FindByIdAsync(userId);
         if (user is null) return;
 
-        var currentRoles = await _userManager.GetRolesAsync(user);
-        var desiredRoles = roles.Distinct().ToArray();
-        var toAddRoles = desiredRoles.Except(currentRoles).ToArray();
-        var toRemoveRoles = currentRoles.Except(desiredRoles).ToArray();
-        if (toAddRoles.Length > 0) await _userManager.AddToRolesAsync(user, toAddRoles);
-        if (toRemoveRoles.Length > 0) await _userManager.RemoveFromRolesAsync(user, toRemoveRoles);
+        var desiredAreaIds = areaIds?.Distinct().ToArray() ?? Array.Empty<int>();
+        var desiredClientIds = Normalize(clientIds);
+        var allowedClientIds = (await _routingRepository.GetClientIdsForAreasAsync(desiredAreaIds, cancellationToken))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var invalidClientIds = desiredClientIds.Where(clientId => !allowedClientIds.Contains(clientId)).ToArray();
+        if (invalidClientIds.Length > 0)
+        {
+            throw new InvalidOperationException($"Las siguientes aplicaciones no pertenecen a las áreas seleccionadas: {string.Join(", ", invalidClientIds)}.");
+        }
 
-        var clientList = clientIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var defaultAreaIds = await _routingRepository.GetDefaultAreaIdPerClientAsync(clientList, cancellationToken);
-        var resolvedAreaIds = clientList
-            .Select(cid => defaultAreaIds.TryGetValue(cid, out var aid) ? (int?)aid : null)
-            .Where(id => id.HasValue)
-            .Select(id => id!.Value)
-            .Distinct()
-            .ToArray();
-
-        await _repository.UpdateUserAreasAsync(userId, resolvedAreaIds, cancellationToken);
+        await UpdateUserIdentityAsync(user, roles, isActive);
+        await _repository.UpdateUserAreasAndApplicationsAsync(userId, desiredAreaIds, desiredClientIds, cancellationToken);
         await _auditService.IncrementUserPermissionVersionAsync(userId, cancellationToken);
+    }
+
+    public async Task UpdateUserRolesAndClientAppsAsync(string userId, IEnumerable<string> roles, IEnumerable<string> clientIds, CancellationToken cancellationToken = default)
+    {
+        var currentAreas = await _repository.GetUserAreasAsync(new[] { userId }, cancellationToken);
+        await UpdateUserAccessAsync(
+            userId,
+            roles,
+            currentAreas.Select(area => area.AreaId),
+            clientIds,
+            cancellationToken: cancellationToken);
     }
 
     public async Task DeleteUserAsync(string userId, CancellationToken cancellationToken = default)
@@ -204,4 +210,51 @@ public sealed class UserAdminService : IAdminUserService
             .Select(value => new UserFilterOptionDto { Value = value })
             .ToArray();
     }
+
+    private async Task UpdateUserIdentityAsync(ApplicationUser user, IEnumerable<string> roles, bool? isActive)
+    {
+        if (isActive.HasValue)
+        {
+            user.IsActive = isActive.Value;
+            EnsureIdentitySucceeded(
+                await _userManager.UpdateAsync(user),
+                "No se pudo actualizar el estado del usuario.");
+        }
+
+        var currentRoles = await _userManager.GetRolesAsync(user);
+        var desiredRoles = Normalize(roles);
+        var toAddRoles = desiredRoles.Except(currentRoles, StringComparer.OrdinalIgnoreCase).ToArray();
+        var toRemoveRoles = currentRoles.Except(desiredRoles, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (toAddRoles.Length > 0)
+        {
+            EnsureIdentitySucceeded(
+                await _userManager.AddToRolesAsync(user, toAddRoles),
+                "No se pudieron agregar los roles del usuario.");
+        }
+        if (toRemoveRoles.Length > 0)
+        {
+            EnsureIdentitySucceeded(
+                await _userManager.RemoveFromRolesAsync(user, toRemoveRoles),
+                "No se pudieron quitar los roles del usuario.");
+        }
+    }
+
+    private static void EnsureIdentitySucceeded(IdentityResult result, string fallbackMessage)
+    {
+        if (result.Succeeded)
+        {
+            return;
+        }
+
+        var errors = string.Join("; ", result.Errors.Select(error => error.Description));
+        throw new InvalidOperationException(string.IsNullOrWhiteSpace(errors) ? fallbackMessage : errors);
+    }
+
+    private static string[] Normalize(IEnumerable<string> values) =>
+        values?
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray()
+        ?? Array.Empty<string>();
 }

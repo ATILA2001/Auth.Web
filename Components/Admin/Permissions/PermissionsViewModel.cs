@@ -68,7 +68,9 @@ public sealed class PermissionsViewModel
     public async Task LoadMatrixForAreaAsync(int areaId, CancellationToken ct = default)
     {
         var area = Areas.FirstOrDefault(a => a.Id == areaId);
-        var areaClientId = area?.ClientId;
+        var areaClientIds = area?.Applications
+            .Select(application => application.ClientId)
+            .ToHashSet() ?? [];
 
         var areaPermissions = (await _permissionService.GetPermissionsByAreaAsync(areaId, ct)).ToList();
 
@@ -78,11 +80,9 @@ public sealed class PermissionsViewModel
                 p => (p.PageId!.Value, p.ActionPermissionId!.Value),
                 p => p.Id);
 
-        // Only show pages belonging to the area's application client.
-        // If the area has no client assigned, show all pages so the admin can still work.
-        var filteredPages = areaClientId.HasValue
-            ? Pages.Where(p => p.ClientId == areaClientId).ToList()
-            : Pages;
+        var filteredPages = Pages
+            .Where(page => page.ClientId.HasValue && areaClientIds.Contains(page.ClientId.Value))
+            .ToList();
 
         MatrixRows = filteredPages
             .OrderBy(p => string.IsNullOrWhiteSpace(p.ClientName) ? "Sin asignar" : p.ClientName, StringComparer.OrdinalIgnoreCase)

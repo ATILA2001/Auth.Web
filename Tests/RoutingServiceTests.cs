@@ -65,6 +65,7 @@ public class RoutingServiceTests
         db.UserAreas.Add(new UserArea { UserId = "u2", AreaId = area.Id });
         var route = new AreaRoute { AreaId = area.Id, ClientId = client.Id, IsActive = true, Priority = 1 };
         db.AreaRoutes.Add(route);
+        db.UserApplications.Add(new UserApplication { UserId = "u2", ClientId = client.Id });
         await db.SaveChangesAsync();
 
         var um = new Mock<UserManager<ApplicationUser>>(new Mock<IUserStore<ApplicationUser>>().Object, null!, null!, null!, null!, null!, null!, null!, null!);
@@ -77,5 +78,48 @@ public class RoutingServiceTests
         Assert.NotNull(res);
         Assert.Equal("cli", res!.Value.ClientId);
         Assert.Equal("https://app/admin-home", res.Value.ReturnUrl);
+    }
+
+    [Fact]
+    public async Task ResolveAllForUserAsync_Returns_Only_Explicitly_Assigned_Applications()
+    {
+        using var db = CreateDb("r3" + Guid.NewGuid());
+        var area = new Area { Name = "Operaciones" };
+        var clientA = new ApplicationClient
+        {
+            ClientId = "app-a",
+            Audience = "app-a",
+            AllowedReturnUrlsJson = "[\"https://app-a/\"]"
+        };
+        var clientB = new ApplicationClient
+        {
+            ClientId = "app-b",
+            Audience = "app-b",
+            AllowedReturnUrlsJson = "[\"https://app-b/\"]"
+        };
+        db.AddRange(area, clientA, clientB);
+        await db.SaveChangesAsync();
+        db.UserAreas.Add(new UserArea { UserId = "u3", AreaId = area.Id });
+        db.AreaRoutes.AddRange(
+            new AreaRoute { AreaId = area.Id, ClientId = clientA.Id, IsActive = true, Priority = 1 },
+            new AreaRoute { AreaId = area.Id, ClientId = clientB.Id, IsActive = true, Priority = 2 });
+        db.UserApplications.Add(new UserApplication { UserId = "u3", ClientId = clientB.Id });
+        await db.SaveChangesAsync();
+
+        var um = new Mock<UserManager<ApplicationUser>>(new Mock<IUserStore<ApplicationUser>>().Object, null!, null!, null!, null!, null!, null!, null!, null!);
+        var user = new ApplicationUser { Id = "u3", UserName = "user@corp" };
+        um.Setup(manager => manager.FindByIdAsync(user.Id)).ReturnsAsync(user);
+        um.Setup(manager => manager.IsInRoleAsync(user, "Admin")).ReturnsAsync(false);
+
+        var service = new Auth.Web.Services.Implementations.Routing.RoutingService(
+            new RoutingRepository(db),
+            um.Object,
+            new Mock<Microsoft.Extensions.Logging.ILogger<Auth.Web.Services.Implementations.Routing.RoutingService>>().Object,
+            new Auth.Web.Services.Implementations.Clients.ClientService(new Auth.Web.Repositories.Implementations.Clients.ClientRepository(db)));
+
+        var routes = await service.ResolveAllForUserAsync(user.Id);
+
+        var route = Assert.Single(routes);
+        Assert.Equal("app-b", route.ClientId);
     }
 }

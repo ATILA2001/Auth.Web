@@ -6,7 +6,7 @@
 @namespace Auth.Web.Components.Admin.Routes
 
 <RadzenHeading Size="HeadingSize.H3"
-               Text="Rutas"
+               Text="Rutas por área"
                Class="rz-mb-3" />
 
 @if (IsLoading)
@@ -14,75 +14,145 @@
     <RadzenProgressBar Mode="ProgressBarMode.Indeterminate" Style="width: 100%;" />
 }
 
-<RadzenDataGrid TItem="AreaRouteAdminDto" Data="@routes" @ref="grid" IsBusy="@IsLoading" AllowPaging="false" AllowVirtualization="true" AllowFiltering="true" AllowColumnResize="true"
-                            AllowSorting="true" EditMode="DataGridEditMode.Single" RowCreate="@OnRowCreate" RowUpdate="@OnRowUpdate"
-                            FilterMode="FilterMode.CheckBoxList" ClearFilterText="Limpiar" ApplyFilterText="Aplicar"
-                            GridLines="DataGridGridLines.Both" AllowColumnPicking="false" ColumnsText="Columnas"
-                             ColumnsShowingText="columnas mostradas" AllColumnsText="Todas"
-                            EmptyText="No hay registros para mostrar." KeyProperty="Id">
-                <HeaderTemplate>
-                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">
-                        <RadzenButton ButtonStyle="ButtonStyle.Success" Icon="add_circle" Text="Agregar" Click="@BeginCreate" Disabled="@(IsLoading || IsSaving || _routesToInsert.Count > 0)" />
-                        <RadzenButton Icon="filter_alt_off" Text="Limpiar filtros" Click="@ClearFilters" Disabled="@(IsLoading || IsSaving)" />
-                    </RadzenStack>
-                </HeaderTemplate>
-                <Columns>
-                    <RadzenDataGridColumn TItem="AreaRouteAdminDto" Property="AreaName" Title="Área">
-                        <Template Context="r">
-                            @(r.AreaName ?? "Sin asignar")
-                        </Template>
-                        <EditTemplate Context="r">
-                            <RadzenDropDown TValue="int?"
-                                            Data="@areas"
-                                            TextProperty="Name"
-                                            ValueProperty="Id"
-                                            Value="@GetAreaBuffer(r)"
-                                            ValueChanged="@(v => SetAreaBuffer(r, v))"
-                                            Disabled="@(IsLoading || IsSaving)" />
-                        </EditTemplate>
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="AreaRouteAdminDto" Property="ClientIdentifier" Title="Cliente">
-                        <Template Context="r">
-                            @(string.IsNullOrWhiteSpace(r.ClientIdentifier) ? "Sin asignar" : r.ClientIdentifier)
-                        </Template>
-                    </RadzenDataGridColumn>
+<RadzenDataGrid TItem="AreaRouteGroupAdminDto"
+                Data="@routeGroups"
+                @ref="grid"
+                IsBusy="@IsLoading"
+                AllowPaging="false"
+                AllowVirtualization="true"
+                AllowFiltering="true"
+                AllowColumnResize="true"
+                AllowSorting="true"
+                EditMode="DataGridEditMode.Single"
+                RowUpdate="@OnRowUpdate"
+                FilterMode="FilterMode.CheckBoxList"
+                ClearFilterText="Limpiar"
+                ApplyFilterText="Aplicar"
+                GridLines="DataGridGridLines.Both"
+                EmptyText="No hay áreas para mostrar."
+                KeyProperty="AreaId">
+    <HeaderTemplate>
+        <RadzenStack Orientation="Orientation.Horizontal"
+                     AlignItems="AlignItems.Center"
+                     JustifyContent="JustifyContent.End"
+                     Gap="0.5rem">
+            <RadzenButton Icon="filter_alt_off"
+                          Text="Limpiar filtros"
+                          Click="@ClearFilters"
+                          Disabled="@(IsLoading || IsSaving)" />
+        </RadzenStack>
+    </HeaderTemplate>
+    <Columns>
+        <RadzenDataGridColumn TItem="AreaRouteGroupAdminDto"
+                              Property="AreaName"
+                              Title="Área"
+                              Width="240px" />
 
-                    <RadzenDataGridColumn TItem="AreaRouteAdminDto" Property="ApplicationName" Title="Aplicación">
-                        <Template Context="r">
-                            @(r.ApplicationName ?? "Sin asignar")
-                        </Template>
-                        <EditTemplate Context="r">
-                            <RadzenDropDown TValue="int?"
-                                            Data="@clients"
-                                            TextProperty="Audience"
-                                            ValueProperty="Id"
-                                            Value="@GetClientBuffer(r)"
-                                            ValueChanged="@(v => SetClientBuffer(r, v))"
-                                            Disabled="@(IsLoading || IsSaving)" />
-                        </EditTemplate>
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="AreaRouteAdminDto" Property="Priority" Title="Prioridad">
-                        <EditTemplate Context="r">
-                            <RadzenNumeric TValue="int" Value="@GetPriorityBuffer(r)" ValueChanged="@(v => SetPriorityBuffer(r, v))"  Disabled="@(IsLoading || IsSaving)" />
-                        </EditTemplate>
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="AreaRouteAdminDto" Property="IsActiveText" Title="Activo">
-                        <Template Context="r">
-                            @(r.IsActive ? "Sí" : "No")
-                        </Template>
-                        <EditTemplate Context="r">
-                            <RadzenCheckBox TValue="bool" Value="@GetActiveBuffer(r)" ValueChanged="@(v => SetActiveBuffer(r, v))" Disabled="@(IsLoading || IsSaving)" />
-                        </EditTemplate>
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="AreaRouteAdminDto" Context="r" Filterable="false" Title="Acciones" Width="112px" TextAlign="TextAlign.Center">
-                        <Template Context="r">
-                            <RadzenButton Icon="edit" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Editar" AriaLabel="Editar" Click="@(args => EditRow(r))" @onclick:stopPropagation class="rz-mr-2" Disabled="@(IsLoading || IsSaving)" />
-                            <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Eliminar" AriaLabel="Eliminar" Click="@(args => DeleteRoute(r.Id))" @onclick:stopPropagation Disabled="@(IsLoading || IsSaving)" />
-                        </Template>
-                        <EditTemplate Context="r">
-                            <RadzenButton Icon="save" ButtonStyle="ButtonStyle.Success" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Guardar" AriaLabel="Guardar" Click="@(args => ValidateAndSave(r))" Disabled="@(IsLoading || IsSaving)" />
-                            <RadzenButton Icon="cancel" ButtonStyle="ButtonStyle.Danger" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" class="rz-ml-2" Title="Cancelar" AriaLabel="Cancelar" Click="@(args => CancelEditRow(r))" Disabled="@(IsLoading || IsSaving)" />
-                        </EditTemplate>
-                    </RadzenDataGridColumn>
-                </Columns>
+        <RadzenDataGridColumn TItem="AreaRouteGroupAdminDto"
+                              Property="ApplicationNames"
+                              FilterProperty="ApplicationNames"
+                              Type="typeof(IEnumerable<string>)"
+                              Title="Aplicaciones">
+            <Template Context="r">
+                @if (r.Applications.Count == 0)
+                {
+                    <span style="color:var(--rz-text-disabled-color)">Sin aplicaciones asignadas</span>
+                }
+                else
+                {
+                    <RadzenStack Orientation="Orientation.Horizontal" Gap="0.4rem" Wrap="FlexWrap.Wrap">
+                        @foreach (var application in r.Applications.OrderBy(application => application.Priority))
+                        {
+                            <RadzenBadge Text="@($"{application.ApplicationName} · P{application.Priority} · {(application.IsActive ? "Activa" : "Inactiva")}")"
+                                         BadgeStyle="@(application.IsActive ? BadgeStyle.Success : BadgeStyle.Light)" />
+                        }
+                    </RadzenStack>
+                }
+            </Template>
+            <EditTemplate Context="r">
+                <RadzenStack Gap="0.75rem">
+                    <RadzenDropDown TValue="IEnumerable<int>"
+                                    Data="@clients"
+                                    TextProperty="Audience"
+                                    ValueProperty="Id"
+                                    Multiple="true"
+                                    AllowClear="true"
+                                    AllowFiltering="true"
+                                    FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                    Placeholder="Seleccionar aplicaciones..."
+                                    Value="@GetSelectedClientIds(r)"
+                                    ValueChanged="@(value => SetSelectedClientIds(r, value?.ToList() ?? new()))"
+                                    Disabled="@(IsLoading || IsSaving)"
+                                    Style="width:100%" />
+
+                    @foreach (var clientId in GetSelectedClientIds(r).ToList())
+                    {
+                        var client = clients.FirstOrDefault(item => item.Id == clientId);
+                        <RadzenCard Class="rz-p-2" Style="box-shadow:none; border:1px solid var(--rz-base-300)">
+                            <RadzenStack Orientation="Orientation.Horizontal"
+                                         AlignItems="AlignItems.Center"
+                                         Gap="0.75rem"
+                                         Wrap="FlexWrap.Wrap">
+                                <span style="min-width:180px; font-weight:600">@(client?.Audience ?? client?.ClientId ?? clientId.ToString())</span>
+                                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.35rem">
+                                    <RadzenLabel Text="Prioridad" />
+                                    <RadzenNumeric TValue="int"
+                                                   Value="@GetPriority(r, clientId)"
+                                                   ValueChanged="@(value => SetPriority(r, clientId, value))"
+                                                   Min="1"
+                                                   Disabled="@(IsLoading || IsSaving)"
+                                                   Style="width:90px" />
+                                </RadzenStack>
+                                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.35rem">
+                                    <RadzenCheckBox TValue="bool"
+                                                    Value="@GetActive(r, clientId)"
+                                                    ValueChanged="@(value => SetActive(r, clientId, value))"
+                                                    Disabled="@(IsLoading || IsSaving)" />
+                                    <RadzenLabel Text="Activa" />
+                                </RadzenStack>
+                            </RadzenStack>
+                        </RadzenCard>
+                    }
+                </RadzenStack>
+            </EditTemplate>
+        </RadzenDataGridColumn>
+
+        <RadzenDataGridColumn TItem="AreaRouteGroupAdminDto"
+                              Context="r"
+                              Filterable="false"
+                              Sortable="false"
+                              Title="Acciones"
+                              Width="112px"
+                              TextAlign="TextAlign.Center">
+            <Template Context="r">
+                <RadzenButton Icon="edit"
+                              ButtonSize="ButtonSize.Small"
+                              ButtonType="ButtonType.Button"
+                              Title="Editar aplicaciones"
+                              AriaLabel="Editar aplicaciones"
+                              Click="@(args => EditRow(r))"
+                              @onclick:stopPropagation
+                              Disabled="@(IsLoading || IsSaving)" />
+            </Template>
+            <EditTemplate Context="r">
+                <RadzenButton Icon="save"
+                              ButtonStyle="ButtonStyle.Success"
+                              ButtonSize="ButtonSize.Small"
+                              ButtonType="ButtonType.Button"
+                              Title="Guardar"
+                              AriaLabel="Guardar"
+                              Click="@(args => ValidateAndSave(r))"
+                              Disabled="@(IsLoading || IsSaving)" />
+                <RadzenButton Icon="cancel"
+                              ButtonStyle="ButtonStyle.Danger"
+                              ButtonSize="ButtonSize.Small"
+                              ButtonType="ButtonType.Button"
+                              Class="rz-ml-2"
+                              Title="Cancelar"
+                              AriaLabel="Cancelar"
+                              Click="@(args => CancelEditRow(r))"
+                              Disabled="@(IsLoading || IsSaving)" />
+            </EditTemplate>
+        </RadzenDataGridColumn>
+    </Columns>
 </RadzenDataGrid>

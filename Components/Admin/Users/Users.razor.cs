@@ -12,6 +12,7 @@ public partial class Users : ComponentBase
     [Inject] private IAdminRoleService RoleService { get; set; } = null!;
     [Inject] private IAdminAreaService AreaService { get; set; } = null!;
     [Inject] private IAdminClientService ClientService { get; set; } = null!;
+    [Inject] private IAdminRoutingService RoutingService { get; set; } = null!;
     [Inject] private IAdminUserPageOverrideService OverrideService { get; set; } = null!;
     [Inject] private IAdminPageService PageService { get; set; } = null!;
     [Inject] private IAdminActionPermissionService ActionService { get; set; } = null!;
@@ -31,14 +32,13 @@ public partial class Users : ComponentBase
 
     private List<RoleAdminDto> AllRoles => _vm.AllRoles;
     private List<AreaAdminDto> AllAreas => _vm.AllAreas;
-    private List<ApplicationClientAdminDto> AllClients => _vm.AllClients;
 
     private bool IsLoading { get; set; }
     private bool IsSaving { get; set; }
 
     protected override void OnInitialized()
     {
-        _vm = new UsersViewModel(UserService, RoleService, AreaService, ClientService);
+        _vm = new UsersViewModel(UserService, RoleService, AreaService, ClientService, RoutingService);
     }
 
     protected override async Task OnInitializedAsync()
@@ -105,13 +105,27 @@ public partial class Users : ComponentBase
     private void SetAreasBuffer(UserAdminDto user, List<int> areas)
     {
         _areasBuffer[user] = areas;
+        var availableClientIds = _vm.GetAvailableClients(areas)
+            .Select(client => client.ClientId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _clientsBuffer[user] = GetClientsBuffer(user)
+            .Where(clientId => availableClientIds.Contains(clientId))
+            .ToList();
     }
+
+    private IReadOnlyCollection<ApplicationClientAdminDto> GetAvailableClients(UserAdminDto user) =>
+        _vm.GetAvailableClients(GetAreasBuffer(user));
 
     private IEnumerable<string> GetClientsBuffer(UserAdminDto user)
     {
         if (!_clientsBuffer.TryGetValue(user, out var value))
         {
-            value = (user.ClientIds ?? Array.Empty<string>()).ToList();
+            var availableClientIds = _vm.GetAvailableClients(GetAreasBuffer(user))
+                .Select(client => client.ClientId)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            value = (user.ClientIds ?? Array.Empty<string>())
+                .Where(clientId => availableClientIds.Contains(clientId))
+                .ToList();
             _clientsBuffer[user] = value;
         }
         return value;

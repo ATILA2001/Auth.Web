@@ -9,4 +9,6 @@ public class ApplicationUser : IdentityUser
     public int PermissionVersion { get; set; } = 1;
 
     public bool IsActive { get; set; }
+
+    public ICollection<UserApplication> Applications { get; set; } = new List<UserApplication>();
 }
