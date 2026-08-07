@@ -1,0 +1,41 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Auth.Web (Windows)",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build-auth",
+            "program": "${workspaceFolder}/bin/Debug/net10.0/Auth.Web.dll",
+            "cwd": "${workspaceFolder}",
+            "stopAtEntry": false,
+            "serverReadyAction": {
+                "action": "debugWithChrome",
+                "pattern": "\\bNow listening on:\\s+(https://\\S+)",
+                "uriFormat": "%s"
+            },
+            "env": {
+                "ASPNETCORE_ENVIRONMENT": "Development",
+                "ASPNETCORE_URLS": "https://localhost:7107;http://localhost:5152"
+            }
+        },
+        {
+            "name": "Auth.Web (Linux)",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build-auth",
+            "program": "${workspaceFolder}/bin/Debug/net10.0/Auth.Web.dll",
+            "cwd": "${workspaceFolder}",
+            "stopAtEntry": false,
+            "serverReadyAction": {
+                "action": "debugWithChrome",
+                "pattern": "\\bNow listening on:\\s+(https://\\S+)",
+                "uriFormat": "%s"
+            },
+            "env": {
+                "ASPNETCORE_ENVIRONMENT": "Development",
+                "ASPNETCORE_URLS": "https://localhost:7107;http://localhost:5152"
+            }
+        }
+    ]
+}

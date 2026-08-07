@@ -1,0 +1,15 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build-auth",
+            "command": "dotnet",
+            "type": "process",
+            "args": [
+                "build",
+                "${workspaceFolder}/Auth.Web.csproj"
+            ],
+            "problemMatcher": "$msCompile"
+        }
+    ]
+}
