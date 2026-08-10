@@ -296,7 +296,7 @@ public sealed class AuthFlowService : IAuthFlowService
                 await PartialSignInAsync(user, adUserInfo?.EmployeeId);
 
                 var availableApps = allRoutes
-                    .Select(r => new AppPickerOption(r.ClientId, r.ReturnUrl, r.ClientId))
+                    .Select(r => new AppPickerOption(r.ClientId, r.ReturnUrl, r.ClientId, "apps"))
                     .ToList();
 
                 _logger.LogInformation("Login: usuario '{UserId}' tiene {Count} aplicaciones → mostrando selector.",
@@ -351,8 +351,8 @@ public sealed class AuthFlowService : IAuthFlowService
 
         returnUrl = _clientService.ResolveReturnUrlForCurrentEnvironment(client!, returnUrl, activeAppId);
 
-        _logger.LogInformation("Login exitoso: user='{User}' app='{App}' clientId='{ClientId}' audience='{Audience}' → redirectUrl='{RedirectUrl}' permsVersion={Version}",
-            user.UserName, activeAppId, client?.ClientId, client?.Audience, returnUrl, rawPermissions.Version);
+        _logger.LogInformation("Login exitoso: user='{User}' app='{App}' clientId='{ClientId}' → redirectUrl='{RedirectUrl}' permsVersion={Version}",
+            user.UserName, activeAppId, client?.ClientId, returnUrl, rawPermissions.Version);
 
         return await FinalizeResultAsync(new LoginResult { RedirectUrl = returnUrl, SignInAdmin = false });
     }

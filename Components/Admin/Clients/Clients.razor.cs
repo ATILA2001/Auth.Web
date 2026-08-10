@@ -16,7 +16,8 @@ public partial class Clients : ComponentBase
     private RadzenDataGrid<ApplicationClientAdminDto> grid = null!;
     private readonly Dictionary<ApplicationClientAdminDto, string> _urlsBuffer = new();
     private readonly Dictionary<ApplicationClientAdminDto, string> _clientIdBuffer = new();
-    private readonly Dictionary<ApplicationClientAdminDto, string> _audienceBuffer = new();
+    private readonly Dictionary<ApplicationClientAdminDto, string> _descriptionBuffer = new();
+    private readonly Dictionary<ApplicationClientAdminDto, string?> _iconBuffer = new();
     private readonly Dictionary<ApplicationClientAdminDto, string?> _landingPageBuffer = new();
     private readonly List<ApplicationClientAdminDto> _clientsToInsert = new();
     private readonly List<ApplicationClientAdminDto> _clientsToUpdate = new();
@@ -28,10 +29,15 @@ public partial class Clients : ComponentBase
         get => _vm.EditClientId;
         set => _vm.EditClientId = value;
     }
-    private string editAudience
+    private string editDescription
     {
-        get => _vm.EditAudience;
-        set => _vm.EditAudience = value;
+        get => _vm.EditDescription;
+        set => _vm.EditDescription = value;
+    }
+    private string? editIcon
+    {
+        get => _vm.EditIcon;
+        set => _vm.EditIcon = value;
     }
     private string allowedUrlsText
     {
@@ -67,7 +73,8 @@ public partial class Clients : ComponentBase
             // Clear tracking lists after reload to avoid stale references
             _urlsBuffer.Clear();
             _clientIdBuffer.Clear();
-            _audienceBuffer.Clear();
+            _descriptionBuffer.Clear();
+            _iconBuffer.Clear();
             _landingPageBuffer.Clear();
             _clientsToInsert.Clear();
             _clientsToUpdate.Clear();
@@ -103,19 +110,34 @@ public partial class Clients : ComponentBase
         _clientIdBuffer[client] = value;
     }
 
-    private string GetAudienceBuffer(ApplicationClientAdminDto client)
+    private string GetDescriptionBuffer(ApplicationClientAdminDto client)
     {
-        if (!_audienceBuffer.TryGetValue(client, out var value))
+        if (!_descriptionBuffer.TryGetValue(client, out var value))
         {
-            value = client.Audience;
-            _audienceBuffer[client] = value;
+            value = client.Description;
+            _descriptionBuffer[client] = value;
         }
         return value;
     }
 
-    private void SetAudienceBuffer(ApplicationClientAdminDto client, string value)
+    private void SetDescriptionBuffer(ApplicationClientAdminDto client, string value)
     {
-        _audienceBuffer[client] = value;
+        _descriptionBuffer[client] = value;
+    }
+
+    private string? GetIconBuffer(ApplicationClientAdminDto client)
+    {
+        if (!_iconBuffer.TryGetValue(client, out var value))
+        {
+            value = client.Icon;
+            _iconBuffer[client] = value;
+        }
+        return value;
+    }
+
+    private void SetIconBuffer(ApplicationClientAdminDto client, string? value)
+    {
+        _iconBuffer[client] = value;
     }
 
     private string GetUrlsBuffer(ApplicationClientAdminDto client)
@@ -166,7 +188,8 @@ public partial class Clients : ComponentBase
         {
             Id = _tempId--,
             ClientId = string.Empty,
-            Audience = string.Empty,
+            Description = string.Empty,
+            Icon = null,
             AllowedReturnUrls = Array.Empty<string>(),
             DefaultLandingPage = null
         };
@@ -191,15 +214,17 @@ public partial class Clients : ComponentBase
             // For CREATE: ensure EditFields are synced from buffer for pre-validation
             _vm.BeginCreate();
             _vm.EditClientId = GetClientIdBuffer(client);
-            _vm.EditAudience = GetAudienceBuffer(client);
+            _vm.EditDescription = GetDescriptionBuffer(client);
+            _vm.EditIcon = GetIconBuffer(client);
             _vm.AllowedUrlsText = GetUrlsBuffer(client);
             _vm.EditDefaultLandingPage = GetLandingPageBuffer(client);
         }
 
         var clientId = GetClientIdBuffer(client);
-        var audience = GetAudienceBuffer(client);
+        var description = GetDescriptionBuffer(client);
+        var icon = GetIconBuffer(client);
         var urlsText = GetUrlsBuffer(client);
-        var validationResult = _vm.ValidateOnly(clientId, audience, urlsText);
+        var validationResult = _vm.ValidateOnly(clientId, description, icon, urlsText);
 
         if (validationResult.Outcome != ClientsVmOutcome.Success)
         {
@@ -224,7 +249,8 @@ public partial class Clients : ComponentBase
         {
             // EditFields already set from ValidateAndSave; just call SaveAsync
             editClientId = GetClientIdBuffer(client);
-            editAudience = GetAudienceBuffer(client);
+            editDescription = GetDescriptionBuffer(client);
+            editIcon = GetIconBuffer(client);
             allowedUrlsText = GetUrlsBuffer(client);
             _vm.EditDefaultLandingPage = GetLandingPageBuffer(client);
             var result = await _vm.SaveAsync();
@@ -234,7 +260,8 @@ public partial class Clients : ComponentBase
             {
                 // CRITICAL: Sync buffer ? DTO so grid displays the new values in view mode
                 client.ClientId = editClientId.Trim();
-                client.Audience = editAudience.Trim();
+                client.Description = editDescription.Trim();
+                client.Icon = string.IsNullOrWhiteSpace(editIcon) ? null : editIcon.Trim();
                 client.AllowedReturnUrls = ClientsViewModel.NormalizeUrls(allowedUrlsText);
                 client.DefaultLandingPage = _vm.EditDefaultLandingPage;
                 
@@ -246,7 +273,8 @@ public partial class Clients : ComponentBase
                 
                 _clientsToInsert.Remove(client);
                 _clientIdBuffer.Remove(client);
-                _audienceBuffer.Remove(client);
+                _descriptionBuffer.Remove(client);
+                _iconBuffer.Remove(client);
                 _urlsBuffer.Remove(client);
                 _landingPageBuffer.Remove(client);
                 
@@ -291,7 +319,8 @@ public partial class Clients : ComponentBase
         {
             _vm.BeginEdit(client);
             editClientId = GetClientIdBuffer(client);
-            editAudience = GetAudienceBuffer(client);
+            editDescription = GetDescriptionBuffer(client);
+            editIcon = GetIconBuffer(client);
             allowedUrlsText = GetUrlsBuffer(client);
             _vm.EditDefaultLandingPage = GetLandingPageBuffer(client);
             var result = await _vm.SaveAsync();
@@ -301,13 +330,15 @@ public partial class Clients : ComponentBase
             {
                 // CRITICAL: Sync buffer ? DTO so grid displays the updated values in view mode
                 client.ClientId = editClientId.Trim();
-                client.Audience = editAudience.Trim();
+                client.Description = editDescription.Trim();
+                client.Icon = string.IsNullOrWhiteSpace(editIcon) ? null : editIcon.Trim();
                 client.AllowedReturnUrls = ClientsViewModel.NormalizeUrls(allowedUrlsText);
                 client.DefaultLandingPage = _vm.EditDefaultLandingPage;
                 
                 _clientsToUpdate.Remove(client);
                 _clientIdBuffer.Remove(client);
-                _audienceBuffer.Remove(client);
+                _descriptionBuffer.Remove(client);
+                _iconBuffer.Remove(client);
                 _urlsBuffer.Remove(client);
                 _landingPageBuffer.Remove(client);
                 
@@ -365,7 +396,8 @@ public partial class Clients : ComponentBase
         grid.CancelEditRow(client);
         _urlsBuffer.Remove(client);
         _clientIdBuffer.Remove(client);
-        _audienceBuffer.Remove(client);
+        _descriptionBuffer.Remove(client);
+        _iconBuffer.Remove(client);
         _landingPageBuffer.Remove(client);
         _clientsToInsert.Remove(client);
         _clientsToUpdate.Remove(client);

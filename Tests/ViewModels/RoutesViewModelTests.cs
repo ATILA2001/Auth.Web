@@ -21,8 +21,8 @@ public sealed class RoutesViewModelTests
         ]);
         clientService.Setup(service => service.GetClientsAsync(default)).ReturnsAsync(
         [
-            new ApplicationClientAdminDto { Id = 10, ClientId = "SAI", Audience = "SAI" },
-            new ApplicationClientAdminDto { Id = 20, ClientId = "PLAFI", Audience = "PLAFI" }
+            new ApplicationClientAdminDto { Id = 10, ClientId = "SAI", Description = "SAI" },
+            new ApplicationClientAdminDto { Id = 20, ClientId = "PLAFI", Description = "PLAFI" }
         ]);
         routingService.Setup(service => service.GetRoutesAsync(default)).ReturnsAsync(
         [

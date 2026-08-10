@@ -139,14 +139,13 @@ public class ClientService : IClientService
             return returnUrl;
         }
 
-        var configuredUrl = GetConfiguredDevelopmentRedirect(appId, client.ClientId, client.Audience);
+        var configuredUrl = GetConfiguredDevelopmentRedirect(appId, client.ClientId);
         if (!IsLocalhostUrl(configuredUrl) || !Uri.TryCreate(configuredUrl, UriKind.Absolute, out var localBaseUri))
         {
             _logger?.LogWarning(
-                "Development redirect sin mapping local: app='{App}' clientId='{ClientId}' audience='{Audience}' returnUrl='{ReturnUrl}' requestHost='{RequestHost}' environment='{Environment}'.",
+                "Development redirect sin mapping local: app='{App}' clientId='{ClientId}' returnUrl='{ReturnUrl}' requestHost='{RequestHost}' environment='{Environment}'.",
                 appId,
                 client.ClientId,
-                client.Audience,
                 returnUrl,
                 GetRequestHost(),
                 _environment?.EnvironmentName);
@@ -162,10 +161,9 @@ public class ClientService : IClientService
 
         var rewrittenUrl = builder.Uri.ToString();
         _logger?.LogInformation(
-            "Development redirect rewrite: app='{App}' clientId='{ClientId}' audience='{Audience}' from='{OriginalUrl}' to='{RewrittenUrl}' requestHost='{RequestHost}' environment='{Environment}'.",
+            "Development redirect rewrite: app='{App}' clientId='{ClientId}' from='{OriginalUrl}' to='{RewrittenUrl}' requestHost='{RequestHost}' environment='{Environment}'.",
             appId,
             client.ClientId,
-            client.Audience,
             returnUrl,
             rewrittenUrl,
             GetRequestHost(),

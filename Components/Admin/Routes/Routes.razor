@@ -73,7 +73,7 @@
                 <RadzenStack Gap="0.75rem">
                     <RadzenDropDown TValue="IEnumerable<int>"
                                     Data="@clients"
-                                    TextProperty="Audience"
+                                    TextProperty="Description"
                                     ValueProperty="Id"
                                     Multiple="true"
                                     AllowClear="true"
@@ -93,7 +93,7 @@
                                          AlignItems="AlignItems.Center"
                                          Gap="0.75rem"
                                          Wrap="FlexWrap.Wrap">
-                                <span style="min-width:180px; font-weight:600">@(client?.Audience ?? client?.ClientId ?? clientId.ToString())</span>
+                                <span style="min-width:180px; font-weight:600">@(client?.Description ?? client?.ClientId ?? clientId.ToString())</span>
                                 <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.35rem">
                                     <RadzenLabel Text="Prioridad" />
                                     <RadzenNumeric TValue="int"

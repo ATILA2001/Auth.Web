@@ -70,9 +70,9 @@ public class AreaAdminServiceTests
         await using (var seed = factory.CreateDbContext())
         {
             var area = new Area { Name = "IT" };
-            var firstClient = new ApplicationClient { ClientId = "SAI", Audience = "SAI" };
-            var secondClient = new ApplicationClient { ClientId = "PLAFI", Audience = "PLAFI" };
-            var inactiveClient = new ApplicationClient { ClientId = "LEGACY", Audience = "LEGACY" };
+            var firstClient = new ApplicationClient { ClientId = "SAI", Description = "SAI" };
+            var secondClient = new ApplicationClient { ClientId = "PLAFI", Description = "PLAFI" };
+            var inactiveClient = new ApplicationClient { ClientId = "LEGACY", Description = "LEGACY" };
             seed.AddRange(area, firstClient, secondClient, inactiveClient);
             await seed.SaveChangesAsync();
 

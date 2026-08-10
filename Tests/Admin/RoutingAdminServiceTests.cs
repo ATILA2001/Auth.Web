@@ -48,7 +48,7 @@ public class RoutingAdminServiceTests
         {
             var dbSeed = seedScope.ServiceProvider.GetRequiredService<AuthDbContext>();
             area = new Area { Name = "IT" };
-            client = new ApplicationClient { ClientId = "cli1", Audience = "aud", AllowedReturnUrlsJson = System.Text.Json.JsonSerializer.Serialize(new[] { "https://app/x" }) };
+            client = new ApplicationClient { ClientId = "cli1", Description = "Cliente", AllowedReturnUrlsJson = System.Text.Json.JsonSerializer.Serialize(new[] { "https://app/x" }) };
             dbSeed.Areas.Add(area);
             dbSeed.ApplicationClients.Add(client);
             await dbSeed.SaveChangesAsync();
@@ -85,7 +85,7 @@ public class RoutingAdminServiceTests
                 true,
                 It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
-        var client = new ApplicationClient { Id = 10, ClientId = "app", Audience = "app" };
+        var client = new ApplicationClient { Id = 10, ClientId = "app", Description = "Aplicación" };
         var clientService = new Mock<IClientService>();
         clientService.Setup(service => service.GetAsync(client.ClientId)).ReturnsAsync(client);
         var clientRepository = new Mock<IClientAdminRepository>();
@@ -180,9 +180,9 @@ public class RoutingAdminServiceTests
         {
             var db = seedScope.ServiceProvider.GetRequiredService<AuthDbContext>();
             area = new Area { Name = "IT" };
-            firstClient = new ApplicationClient { ClientId = "SAI", Audience = "SAI" };
-            secondClient = new ApplicationClient { ClientId = "PLAFI", Audience = "PLAFI" };
-            thirdClient = new ApplicationClient { ClientId = "SAF", Audience = "SAF" };
+            firstClient = new ApplicationClient { ClientId = "SAI", Description = "SAI" };
+            secondClient = new ApplicationClient { ClientId = "PLAFI", Description = "PLAFI" };
+            thirdClient = new ApplicationClient { ClientId = "SAF", Description = "SAF" };
             db.AddRange(area, firstClient, secondClient, thirdClient);
             await db.SaveChangesAsync();
         }

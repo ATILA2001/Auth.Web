@@ -16,6 +16,50 @@ namespace Auth.Web.Tests.Admin;
 public class ClientAdminServiceTests
 {
     [Fact]
+    public async Task CreateClientAsync_Rejects_Empty_Description()
+    {
+        var clientSvcMock = new Mock<IClientService>();
+        var dbName = Guid.NewGuid().ToString();
+        var root = new InMemoryDatabaseRoot();
+        var services = new ServiceCollection();
+        services.AddDbContext<AuthDbContext>(opts => opts.UseInMemoryDatabase(dbName, root));
+        services.AddDbContextFactory<AuthDbContext>(opts => opts.UseInMemoryDatabase(dbName, root));
+        services.AddScoped<IClientService>(_ => clientSvcMock.Object);
+        services.AddScoped<IClientAdminRepository, ClientAdminRepository>();
+        services.AddScoped<IAdminClientService, ClientAdminService>();
+        var provider = services.BuildServiceProvider();
+
+        var admin = provider.GetRequiredService<IAdminClientService>();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => admin.CreateClientAsync("cli1", " ", null, ["https://app/a"], null));
+
+        Assert.Equal("La descripción no puede estar vacía.", exception.Message);
+    }
+
+    [Fact]
+    public async Task CreateClientAsync_Rejects_Invalid_Icon()
+    {
+        var clientSvcMock = new Mock<IClientService>();
+        var dbName = Guid.NewGuid().ToString();
+        var root = new InMemoryDatabaseRoot();
+        var services = new ServiceCollection();
+        services.AddDbContext<AuthDbContext>(opts => opts.UseInMemoryDatabase(dbName, root));
+        services.AddDbContextFactory<AuthDbContext>(opts => opts.UseInMemoryDatabase(dbName, root));
+        services.AddScoped<IClientService>(_ => clientSvcMock.Object);
+        services.AddScoped<IClientAdminRepository, ClientAdminRepository>();
+        services.AddScoped<IAdminClientService, ClientAdminService>();
+        var provider = services.BuildServiceProvider();
+
+        var admin = provider.GetRequiredService<IAdminClientService>();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => admin.CreateClientAsync("cli1", "Cliente 1", "Dashboard", ["https://app/a"], null));
+
+        Assert.Equal("El ícono debe usar letras minúsculas, números o guiones bajos.", exception.Message);
+    }
+
+    [Fact]
     public async Task CreateClientAsync_Persists_Client_With_Urls()
     {
         var clientSvcMock = new Mock<IClientService>();
@@ -30,13 +74,15 @@ public class ClientAdminServiceTests
         var provider = services.BuildServiceProvider();
 
         var admin = provider.GetRequiredService<IAdminClientService>();
-        var id = await admin.CreateClientAsync("cli1", "aud1", new[] { "https://app/a", "https://app/b" }, "/inicio");
+        var id = await admin.CreateClientAsync("cli1", "Cliente 1", "dashboard", new[] { "https://app/a", "https://app/b" }, "/inicio");
 
         Assert.True(id > 0);
         var list = await admin.GetClientsAsync();
         Assert.Single(list);
         var dto = list.Single();
         Assert.Equal("cli1", dto.ClientId);
+        Assert.Equal("Cliente 1", dto.Description);
+        Assert.Equal("dashboard", dto.Icon);
         Assert.Contains("https://app/a", dto.AllowedReturnUrls);
         Assert.Equal("/inicio", dto.DefaultLandingPage);
     }
@@ -60,7 +106,7 @@ public class ClientAdminServiceTests
             dbSeed.ApplicationClients.Add(new ApplicationClient
             {
                 ClientId = "cli2",
-                Audience = "aud2",
+                Description = "Cliente 2",
                 AllowedReturnUrlsJson = System.Text.Json.JsonSerializer.Serialize(new[] { "https://x/y", "https://x/z" })
             });
             await dbSeed.SaveChangesAsync();

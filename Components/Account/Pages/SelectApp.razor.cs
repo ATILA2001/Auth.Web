@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Auth.Web.Application.Admin.Dtos;
 using Auth.Web.Services.Abstractions.Admin;
 using Auth.Web.Services.Abstractions.Auth.Models;
 using Auth.Web.Services.Abstractions.Routing;
@@ -52,14 +53,16 @@ public partial class SelectApp : ComponentBase
 
         if (!string.IsNullOrWhiteSpace(userId))
         {
+            var clients = await AdminClientService.GetClientsAsync();
+
             if (IsAdmin)
             {
-                var allClients = await AdminClientService.GetClientsAsync();
-                _apps = allClients
+                _apps = clients
                     .Select(c => new AppPickerOption(
                         c.ClientId,
                         c.AllowedReturnUrls.FirstOrDefault() ?? string.Empty,
-                        GetAppDisplayName(c.Audience, c.ClientId)))
+                        c.Description,
+                        GetAppIcon(c.Icon)))
                     .Where(a => !string.IsNullOrWhiteSpace(a.ReturnUrl))
                     .ToList();
             }
@@ -67,12 +70,31 @@ public partial class SelectApp : ComponentBase
             {
                 var routes = await RoutingService.ResolveAllForUserAsync(userId);
                 _apps = routes
-                    .Select(r => new AppPickerOption(r.ClientId, r.ReturnUrl, r.ClientId))
+                    .Select(route => CreateAppPickerOption(route, clients))
                     .ToList();
             }
         }
     }
 
-    private static string GetAppDisplayName(string? audience, string clientId)
-        => !string.IsNullOrWhiteSpace(audience) ? audience : clientId;
+    private static AppPickerOption CreateAppPickerOption(
+        (string ClientId, string ReturnUrl) route,
+        IReadOnlyCollection<ApplicationClientAdminDto> clients)
+    {
+        var client = clients.FirstOrDefault(candidate => string.Equals(
+            candidate.ClientId,
+            route.ClientId,
+            StringComparison.OrdinalIgnoreCase));
+
+        return new AppPickerOption(
+            route.ClientId,
+            route.ReturnUrl,
+            client?.Description ?? route.ClientId,
+            GetAppIcon(client?.Icon));
+    }
+
+    private static string GetAppIcon(string? icon)
+        => string.IsNullOrWhiteSpace(icon) ? "apps" : icon;
+
+    private static string GetSwitchAppPath(string clientId)
+        => $"/connect/switch-app?clientId={Uri.EscapeDataString(clientId)}";
 }

@@ -89,7 +89,7 @@ public sealed class AreaAdminService : IAdminAreaService
             .Select(route => new AreaApplicationAdminDto
             {
                 ClientId = route.ClientId!.Value,
-                ClientName = route.Client?.Audience ?? route.Client?.ClientId ?? string.Empty,
+                ClientName = route.Client?.Description ?? route.Client?.ClientId ?? string.Empty,
                 Priority = route.Priority
             })
             .ToArray();

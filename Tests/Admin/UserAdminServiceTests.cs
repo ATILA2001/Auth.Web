@@ -164,8 +164,8 @@ public class UserAdminServiceTests
         {
             var user = new ApplicationUser { Id = "user-apps", UserName = "user-apps" };
             var area = new Area { Name = "Area multi app" };
-            var clientA = new ApplicationClient { ClientId = "app-a", Audience = "app-a" };
-            var clientB = new ApplicationClient { ClientId = "app-b", Audience = "app-b" };
+            var clientA = new ApplicationClient { ClientId = "app-a", Description = "Aplicación A" };
+            var clientB = new ApplicationClient { ClientId = "app-b", Description = "Aplicación B" };
             seed.AddRange(user, area, clientA, clientB);
             await seed.SaveChangesAsync();
             seed.UserAreas.Add(new UserArea { UserId = user.Id, AreaId = area.Id });
@@ -198,8 +198,8 @@ public class UserAdminServiceTests
         {
             var user = new ApplicationUser { Id = "user-access", UserName = "user-access" };
             var area = new Area { Name = "Area multi app" };
-            var clientA = new ApplicationClient { ClientId = "app-a", Audience = "app-a" };
-            var clientB = new ApplicationClient { ClientId = "app-b", Audience = "app-b" };
+            var clientA = new ApplicationClient { ClientId = "app-a", Description = "Aplicación A" };
+            var clientB = new ApplicationClient { ClientId = "app-b", Description = "Aplicación B" };
             seed.AddRange(user, area, clientA, clientB);
             await seed.SaveChangesAsync();
             areaId = area.Id;

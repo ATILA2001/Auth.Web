@@ -24,7 +24,7 @@ public class ClientServiceTests
     {
         var dbName = Guid.NewGuid().ToString();
         using var db = CreateDb(dbName);
-        var client = new ApplicationClient { ClientId = "cli1", Audience = "aud1", AllowedReturnUrlsJson = JsonSerializer.Serialize(new[] { "https://x/a" }) };
+        var client = new ApplicationClient { ClientId = "cli1", Description = "Cliente 1", AllowedReturnUrlsJson = JsonSerializer.Serialize(new[] { "https://x/a" }) };
         db.ApplicationClients.Add(client);
         await db.SaveChangesAsync();
 
@@ -32,7 +32,7 @@ public class ClientServiceTests
         var fetched = await svc.GetAsync("cli1");
 
         Assert.NotNull(fetched);
-        Assert.Equal("aud1", fetched!.Audience);
+        Assert.Equal("Cliente 1", fetched!.Description);
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class ClientServiceTests
     {
         var db = CreateDb(Guid.NewGuid().ToString());
         var svc = new Auth.Web.Services.Implementations.Clients.ClientService(new ClientRepository(db));
-        var client = new ApplicationClient { ClientId = "c1", Audience = "a", AllowedReturnUrlsJson = JsonSerializer.Serialize(new[] { "https://app/x" }) };
+        var client = new ApplicationClient { ClientId = "c1", Description = "Cliente 1", AllowedReturnUrlsJson = JsonSerializer.Serialize(new[] { "https://app/x" }) };
 
         var ok = svc.IsReturnUrlAllowed(client, "https://app/x");
         Assert.True(ok);
@@ -51,7 +51,7 @@ public class ClientServiceTests
     {
         var db = CreateDb(Guid.NewGuid().ToString());
         var svc = new Auth.Web.Services.Implementations.Clients.ClientService(new ClientRepository(db));
-        var client = new ApplicationClient { ClientId = "c2", Audience = "a", AllowedReturnUrlsJson = JsonSerializer.Serialize(new[] { "https://app/x" }) };
+        var client = new ApplicationClient { ClientId = "c2", Description = "Cliente 2", AllowedReturnUrlsJson = JsonSerializer.Serialize(new[] { "https://app/x" }) };
 
         var ok = svc.IsReturnUrlAllowed(client, "https://other/x");
         Assert.False(ok);
@@ -62,7 +62,7 @@ public class ClientServiceTests
     {
         var db = CreateDb(Guid.NewGuid().ToString());
         var svc = new Auth.Web.Services.Implementations.Clients.ClientService(new ClientRepository(db));
-        var client = new ApplicationClient { ClientId = "c3", Audience = "a", AllowedReturnUrlsJson = "NOT JSON" };
+        var client = new ApplicationClient { ClientId = "c3", Description = "Cliente 3", AllowedReturnUrlsJson = "NOT JSON" };
 
         var ok = svc.IsReturnUrlAllowed(client, "https://any");
         Assert.False(ok);
@@ -76,7 +76,7 @@ public class ClientServiceTests
         var client = new ApplicationClient
         {
             ClientId = "c4",
-            Audience = "a",
+            Description = "Cliente",
             AllowedReturnUrlsJson = JsonSerializer.Serialize(new[] { "https://app/Startup.aspx" }),
             DefaultLandingPage = "/admin-home"
         };

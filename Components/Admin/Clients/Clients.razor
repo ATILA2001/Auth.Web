@@ -32,9 +32,20 @@
                             <RadzenTextBox Value="@GetClientIdBuffer(c)" ValueChanged="@(v => SetClientIdBuffer(c, v))"  Disabled="@(IsLoading || IsSaving)" />
                         </EditTemplate>
                     </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="ApplicationClientAdminDto" Property="Audience" Title="Audience">
+                    <RadzenDataGridColumn TItem="ApplicationClientAdminDto" Property="Description" Title="Descripción">
                         <EditTemplate Context="c">
-                            <RadzenTextBox Value="@GetAudienceBuffer(c)" ValueChanged="@(v => SetAudienceBuffer(c, v))"  Disabled="@(IsLoading || IsSaving)" />
+                            <RadzenTextBox Value="@GetDescriptionBuffer(c)" ValueChanged="@(v => SetDescriptionBuffer(c, v))" Disabled="@(IsLoading || IsSaving)" />
+                        </EditTemplate>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="ApplicationClientAdminDto" Property="Icon" Title="Ícono" Width="150px">
+                        <Template Context="c">
+                            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                                <RadzenIcon Icon="@(string.IsNullOrWhiteSpace(c.Icon) ? "apps" : c.Icon)" />
+                                <span>@(c.Icon ?? "apps")</span>
+                            </RadzenStack>
+                        </Template>
+                        <EditTemplate Context="c">
+                            <RadzenTextBox Value="@GetIconBuffer(c)" ValueChanged="@(v => SetIconBuffer(c, v))" Placeholder="apps" Disabled="@(IsLoading || IsSaving)" />
                         </EditTemplate>
                     </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="ApplicationClientAdminDto" Title="ReturnUrls" Filterable="false">

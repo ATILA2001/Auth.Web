@@ -239,7 +239,7 @@ public partial class Routes : ComponentBase
                     RouteId = existing?.RouteId,
                     ClientId = clientId,
                     ClientIdentifier = client?.ClientId ?? existing?.ClientIdentifier ?? string.Empty,
-                    ApplicationName = client?.Audience ?? existing?.ApplicationName ?? string.Empty,
+                    ApplicationName = client?.Description ?? existing?.ApplicationName ?? string.Empty,
                     Priority = GetPriority(group, clientId),
                     IsActive = GetActive(group, clientId)
                 };

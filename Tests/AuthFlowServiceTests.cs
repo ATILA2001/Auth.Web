@@ -300,7 +300,7 @@ public class AuthFlowServiceTests
             .ReturnsAsync(new List<(string ClientId, string ReturnUrl)> { ("clientA", "https://app/landing") });
 
         var clientSvc = new Mock<IClientService>();
-        var client = new ApplicationClient { Audience = "audA", ClientId = "clientA" };
+        var client = new ApplicationClient { Description = "Cliente A", ClientId = "clientA" };
         clientSvc.Setup(x => x.GetAsync("clientA")).ReturnsAsync(client);
         clientSvc.Setup(x => x.IsReturnUrlAllowed(client, "https://app/landing")).Returns(true);
         clientSvc.Setup(x => x.ResolveReturnUrlForCurrentEnvironment(client, "https://app/landing", It.IsAny<string?>()))
@@ -360,8 +360,8 @@ public class AuthFlowServiceTests
         userManagement.Setup(x => x.GetRolesAsync(user)).ReturnsAsync(new List<string> { "Usuario" });
 
         var returnUrl = "https://sai.test/inventory";
-        var inferredClient = new ApplicationClient { Id = 42, Audience = "SAI TEST", ClientId = "SAI TEST" };
-        var otherClient = new ApplicationClient { Id = 43, Audience = "PLAFI TEST", ClientId = "Plani TEST" };
+        var inferredClient = new ApplicationClient { Id = 42, Description = "SAI TEST", ClientId = "SAI TEST" };
+        var otherClient = new ApplicationClient { Id = 43, Description = "PLAFI TEST", ClientId = "Plani TEST" };
 
         var clientSvc = new Mock<IClientService>();
         clientSvc.Setup(x => x.GetAllAsync(It.IsAny<CancellationToken>()))
@@ -427,7 +427,7 @@ public class AuthFlowServiceTests
             .ReturnsAsync(new List<(string ClientId, string ReturnUrl)> { ("clientB", "https://bad/forbidden") });
 
         var clientSvc = new Mock<IClientService>();
-        var client = new ApplicationClient { Audience = "audB", ClientId = "clientB" };
+        var client = new ApplicationClient { Description = "Cliente B", ClientId = "clientB" };
         clientSvc.Setup(x => x.GetAsync("clientB")).ReturnsAsync(client);
         clientSvc.Setup(x => x.IsReturnUrlAllowed(client, "https://bad/forbidden")).Returns(false);
 
@@ -478,7 +478,7 @@ public class AuthFlowServiceTests
         {
             Id = 2,
             ClientId = "clientB",
-            Audience = "clientB",
+            Description = "Cliente B",
             AllowedReturnUrlsJson = "[\"https://app-b/\"]"
         };
         var clientSvc = new Mock<IClientService>();

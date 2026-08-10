@@ -6,10 +6,10 @@
 
 <PageTitle>Seleccionar aplicación</PageTitle>
 
-<link href="css/login.css" rel="stylesheet" />
+<link href="css/login.css?v=selector-feedback-1" rel="stylesheet" />
 
-<div class="login-background" style="background: #121212; min-height: 100vh; display: flex; align-items: center; justify-content: center;">
-    <div style="width: 100%; max-width: 480px; padding: 1.5rem;">
+<div class="login-background app-selector" style="background: #121212; min-height: 100vh; display: flex; align-items: center; justify-content: center;">
+    <div style="width: 100%; max-width: 960px; padding: 1.5rem;">
         <RadzenCard Style="background: #1e1e1e; border: 1px solid rgba(255,255,255,0.1); border-radius: 0.75rem; padding: 2rem;">
             <RadzenStack Orientation="Orientation.Vertical" AlignItems="AlignItems.Center" Gap="1.5rem">
 
@@ -32,19 +32,25 @@
                 }
                 else
                 {
-                    <RadzenStack Orientation="Orientation.Vertical" Gap="0.75rem" Style="width: 100%;">
-                        @foreach (var app in _apps)
-                        {
-                            @* GET form — no antiforgery needed; works without Blazor circuit *@
-                            <form method="get" action="/connect/switch-app" style="width: 100%; margin: 0;">
-                                <input type="hidden" name="clientId" value="@app.ClientId" />
-                                <RadzenButton Text="@app.DisplayName"
-                                              Icon="launch"
-                                              ButtonStyle="ButtonStyle.Primary"
-                                              ButtonType="ButtonType.Submit"
-                                              Style="width: 100%; background: #1976D2;" />
-                            </form>
-                        }
+                    <RadzenStack Orientation="Orientation.Vertical" Gap="0.75rem" Class="rz-w-100">
+                        <RadzenRow Gap="1rem" Class="rz-w-100">
+                            @foreach (var app in _apps)
+                            {
+                                <RadzenColumn Size="12" SizeMD="6" SizeLG="4">
+                                    <RadzenLink Path="@GetSwitchAppPath(app.ClientId)"
+                                                Class="app-selector-link rz-display-block rz-w-100"
+                                            AriaLabel="@($"Abrir {app.ClientId}: {app.Description}")">
+                                        <RadzenCard Variant="Variant.Outlined" Class="app-selector-card rz-p-4 rz-h-100 rz-border-radius-2 rz-shadow-1">
+                                            <RadzenStack Gap="0.75rem" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.Center" Class="rz-h-100">
+                                                <RadzenIcon Icon="@app.Icon" Style="font-size: 2.5rem; color: var(--rz-primary);" />
+                                                <RadzenText Text="@app.ClientId" TextStyle="TextStyle.H5" Class="rz-m-0 rz-text-align-center" />
+                                                <RadzenText Text="@app.Description" TextStyle="TextStyle.Body2" Class="rz-text-color rz-m-0 rz-text-align-center" />
+                                            </RadzenStack>
+                                        </RadzenCard>
+                                    </RadzenLink>
+                                </RadzenColumn>
+                            }
+                        </RadzenRow>
 
                         @if (IsAdmin)
                         {
@@ -53,6 +59,7 @@
                                               Icon="admin_panel_settings"
                                               ButtonStyle="ButtonStyle.Secondary"
                                               ButtonType="ButtonType.Submit"
+                                              Class="app-selector-admin"
                                               Style="width: 100%;" />
                             </form>
                         }
@@ -67,10 +74,11 @@
                     }
                     <RadzenButton Text="Cerrar sesión"
                                   Icon="logout"
-                                  ButtonStyle="ButtonStyle.Light"
+                                  ButtonStyle="ButtonStyle.Danger"
                                   Variant="Variant.Text"
                                   ButtonType="ButtonType.Submit"
-                                  Style="width: 100%; color: rgba(255,255,255,0.6);" />
+                                  Class="app-selector-logout"
+                                  Style="width: 100%;" />
                 </form>
 
             </RadzenStack>

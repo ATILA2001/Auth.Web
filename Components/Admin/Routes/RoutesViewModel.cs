@@ -140,7 +140,7 @@ public sealed class RoutesViewModel
             RouteId = route.Id,
             ClientId = route.ClientId.Value,
             ClientIdentifier = client?.ClientId ?? route.ClientIdentifier,
-            ApplicationName = client?.Audience ?? route.ApplicationName ?? route.ClientIdentifier,
+            ApplicationName = client?.Description ?? route.ApplicationName ?? route.ClientIdentifier,
             Priority = route.Priority > 0 ? route.Priority : 1,
             IsActive = route.IsActive
         };

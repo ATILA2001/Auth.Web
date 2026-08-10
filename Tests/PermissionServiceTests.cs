@@ -86,7 +86,7 @@ public class PermissionServiceTests
         var user = new ApplicationUser { Id = "u3", UserName = "user-routes@corp" };
         var activeArea = new Area { Name = "Área activa" };
         var inactiveArea = new Area { Name = "Área inactiva" };
-        var client = new ApplicationClient { ClientId = "app", Audience = "app" };
+        var client = new ApplicationClient { ClientId = "app", Description = "Aplicación" };
         var action = new ActionPermission { Name = "read" };
         var activePage = new Page { Name = "Activa", Url = "/active", Client = client };
         var inactivePage = new Page { Name = "Inactiva", Url = "/inactive", Client = client };

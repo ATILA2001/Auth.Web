@@ -118,6 +118,51 @@
     margin-top: 0.25rem;
 }
 
+/* Application selector: scoped interactive feedback. */
+.app-selector-card,
+.app-selector-admin,
+.app-selector-logout {
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.app-selector .app-selector-link,
+.app-selector .app-selector-link:hover,
+.app-selector .app-selector-link:focus-visible {
+    --rz-link-text-decoration: none;
+    --rz-link-hover-text-decoration: none;
+    text-decoration: none !important;
+}
+
+.app-selector .app-selector-link .rz-link-text,
+.app-selector .app-selector-link:hover .rz-link-text,
+.app-selector .app-selector-link:focus-visible .rz-link-text {
+    text-decoration: none !important;
+}
+
+.app-selector .app-selector-link:hover .app-selector-card,
+.app-selector .app-selector-link:focus-visible .app-selector-card {
+    background-color: rgba(255, 255, 255, 0.06) !important;
+    border-color: rgba(255, 255, 255, 0.35) !important;
+    box-shadow: 0 0 1.25rem rgba(255, 255, 255, 0.12) !important;
+    transform: translateY(-2px) !important;
+}
+
+.app-selector .app-selector-admin:hover,
+.app-selector .app-selector-admin:focus-visible {
+    background-color: var(--rz-base-800) !important;
+    color: var(--rz-secondary) !important;
+    box-shadow: inset 0 0 0 1px var(--rz-secondary), var(--rz-shadow-4) !important;
+    transform: translateY(-1px) !important;
+}
+
+.app-selector .app-selector-logout:hover,
+.app-selector .app-selector-logout:focus-visible {
+    background-color: var(--rz-danger) !important;
+    color: var(--rz-white) !important;
+    box-shadow: var(--rz-shadow-4) !important;
+    transform: translateY(-1px) !important;
+}
+
 /* Mobile */
 @media (max-width: 767.98px) {
     .flip-container {

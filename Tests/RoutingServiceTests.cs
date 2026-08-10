@@ -57,7 +57,7 @@ public class RoutingServiceTests
         var client = new ApplicationClient
         {
             ClientId = "cli",
-            Audience = "aud",
+            Description = "Cliente",
             AllowedReturnUrlsJson = "[\"https://app/\"]",
             DefaultLandingPage = "/admin-home"
         };
@@ -88,13 +88,13 @@ public class RoutingServiceTests
         var clientA = new ApplicationClient
         {
             ClientId = "app-a",
-            Audience = "app-a",
+            Description = "Aplicación A",
             AllowedReturnUrlsJson = "[\"https://app-a/\"]"
         };
         var clientB = new ApplicationClient
         {
             ClientId = "app-b",
-            Audience = "app-b",
+            Description = "Aplicación B",
             AllowedReturnUrlsJson = "[\"https://app-b/\"]"
         };
         db.AddRange(area, clientA, clientB);

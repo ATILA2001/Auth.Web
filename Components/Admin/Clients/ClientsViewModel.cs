@@ -44,7 +44,8 @@ public sealed class ClientsViewModel
     public List<ApplicationClientAdminDto> Clients { get; private set; } = new();
     public ApplicationClientAdminDto EditModel { get; private set; } = new();
     public string EditClientId { get; set; } = string.Empty;
-    public string EditAudience { get; set; } = string.Empty;
+    public string EditDescription { get; set; } = string.Empty;
+    public string? EditIcon { get; set; }
     public string AllowedUrlsText { get; set; } = string.Empty;
     public string? EditDefaultLandingPage { get; set; }
     public string? ValidationError { get; private set; }
@@ -60,11 +61,12 @@ public sealed class ClientsViewModel
         {
             Id = 0,
             ClientId = string.Empty,
-            Audience = string.Empty,
+            Description = string.Empty,
             AllowedReturnUrls = Array.Empty<string>()
         };
         EditClientId = string.Empty;
-        EditAudience = string.Empty;
+        EditDescription = string.Empty;
+        EditIcon = null;
         AllowedUrlsText = string.Empty;
         EditDefaultLandingPage = null;
         ValidationError = null;
@@ -77,21 +79,24 @@ public sealed class ClientsViewModel
         {
             Id = dto.Id,
             ClientId = dto.ClientId,
-            Audience = dto.Audience,
+            Description = dto.Description,
+            Icon = dto.Icon,
             AllowedReturnUrls = dto.AllowedReturnUrls.ToArray()
         };
         EditClientId = dto.ClientId ?? string.Empty;
-        EditAudience = dto.Audience ?? string.Empty;
+        EditDescription = dto.Description;
+        EditIcon = dto.Icon;
         AllowedUrlsText = string.Join("\n", dto.AllowedReturnUrls);
         EditDefaultLandingPage = dto.DefaultLandingPage;
         ValidationError = null;
     }
 
-    public ClientsVmResult ValidateOnly(string clientId, string audience, string urlsText)
+    public ClientsVmResult ValidateOnly(string clientId, string description, string? icon, string urlsText)
     {
         ValidationError = null;
         var trimmedClientId = (clientId ?? string.Empty).Trim();
-        var trimmedAudience = (audience ?? string.Empty).Trim();
+        var trimmedDescription = (description ?? string.Empty).Trim();
+        var trimmedIcon = (icon ?? string.Empty).Trim();
 
         if (string.IsNullOrWhiteSpace(trimmedClientId))
         {
@@ -99,9 +104,16 @@ public sealed class ClientsViewModel
             return ClientsVmResult.ValidationFailed("Validación", ValidationError);
         }
 
-        if (string.IsNullOrWhiteSpace(trimmedAudience))
+        if (string.IsNullOrWhiteSpace(trimmedDescription))
         {
-            ValidationError = "El Audience no puede estar vacío.";
+            ValidationError = "La descripción no puede estar vacía.";
+            return ClientsVmResult.ValidationFailed("Validación", ValidationError);
+        }
+
+        if (!string.IsNullOrWhiteSpace(trimmedIcon)
+            && trimmedIcon.Any(character => !char.IsLower(character) && !char.IsDigit(character) && character != '_'))
+        {
+            ValidationError = "El ícono debe usar letras minúsculas, números o guiones bajos.";
             return ClientsVmResult.ValidationFailed("Validación", ValidationError);
         }
 
@@ -119,14 +131,15 @@ public sealed class ClientsViewModel
     public async Task<ClientsVmResult> SaveAsync()
     {
         // Reuse validation logic to avoid duplication and rule drift
-        var validationResult = ValidateOnly(EditClientId, EditAudience, AllowedUrlsText);
+        var validationResult = ValidateOnly(EditClientId, EditDescription, EditIcon, AllowedUrlsText);
         if (validationResult.Outcome != ClientsVmOutcome.Success)
         {
             return validationResult;
         }
 
         var clientId = EditClientId.Trim();
-        var audience = EditAudience.Trim();
+        var description = EditDescription.Trim();
+        var icon = string.IsNullOrWhiteSpace(EditIcon) ? null : EditIcon.Trim();
         var urls = NormalizeUrls(AllowedUrlsText);
 
         try
@@ -134,7 +147,7 @@ public sealed class ClientsViewModel
             if (EditModel.Id == 0)
             {
                 // CREATE: return CreatedId so UI can set it locally without reload
-                var id = await _clientService.CreateClientAsync(clientId, audience, urls, EditDefaultLandingPage);
+                var id = await _clientService.CreateClientAsync(clientId, description, icon, urls, EditDefaultLandingPage);
                 if (id != 0)
                 {
                     ValidationError = null;
@@ -145,7 +158,7 @@ public sealed class ClientsViewModel
             }
 
             // UPDATE: no reload required; buffer?DTO sync handles display update
-            await _clientService.UpdateClientAsync(EditModel.Id, clientId, audience, urls, EditDefaultLandingPage);
+            await _clientService.UpdateClientAsync(EditModel.Id, clientId, description, icon, urls, EditDefaultLandingPage);
             ValidationError = null;
             return ClientsVmResult.Success("Cliente actualizado", $"Se actualizó '{clientId}'.", requiresReload: false);
         }

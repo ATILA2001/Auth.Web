@@ -6,7 +6,12 @@ public class ApplicationClient
 
     public string ClientId { get; set; } = string.Empty;
 
-    public string Audience { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+
+    public string? Icon { get; set; }
+
+    // Reserved for a future JWT/OIDC integration. It is not configured by this application today.
+    public string? Audience { get; set; }
 
     public string AllowedReturnUrlsJson { get; set; } = string.Empty;
 
