@@ -193,22 +193,26 @@ public sealed class UserAdminService : IAdminUserService
             Areas = areaNames,
             AreaIds = areaIds,
             ClientIds = clientIds,
-            RoleFilterOptions = ToFilterOptions(roles),
-            AreaFilterOptions = ToFilterOptions(areaNames),
-            ClientFilterOptions = ToFilterOptions(clientIds),
+            RoleFilterOptions = ToFilterOptions(roles, "(VACÍO)"),
+            AreaFilterOptions = ToFilterOptions(areaNames, "(VACÍO)"),
+            ClientFilterOptions = ToFilterOptions(clientIds, "(VACÍO)"),
             PermissionVersion = user.PermissionVersion,
             IsActive = user.IsActive
         };
     }
 
-    private static IReadOnlyCollection<UserFilterOptionDto> ToFilterOptions(IEnumerable<string> values)
+    private static IReadOnlyCollection<UserFilterOptionDto> ToFilterOptions(IEnumerable<string> values, string emptyLabel)
     {
-        return values
+        var options = values
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(value => value, StringComparer.OrdinalIgnoreCase)
             .Select(value => new UserFilterOptionDto { Value = value })
             .ToArray();
+
+        return options.Length > 0
+            ? options
+            : new[] { new UserFilterOptionDto { Value = emptyLabel } };
     }
 
     private async Task UpdateUserIdentityAsync(ApplicationUser user, IEnumerable<string> roles, bool? isActive)

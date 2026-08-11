@@ -26,7 +26,9 @@
                     </RadzenStack>
                 </HeaderTemplate>
                 <Columns>
-                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="FullName" Title="Usuario" Width="240px" Frozen="true" FrozenPosition="FrozenColumnPosition.Left" />
+                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="FullNameFilterValue" Title="Usuario" Width="240px" Frozen="true" FrozenPosition="FrozenColumnPosition.Left">
+                        <Template Context="u">@u.FullName</Template>
+                    </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="UserName" Title="CUIL" Width="140px" />
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="Email" Title="Correo" Width="280px" />
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="RoleFilterOptions" FilterProperty="Value" Type="typeof(IEnumerable<string>)" Title="Roles" Width="180px">
@@ -86,7 +88,6 @@
                             <RadzenCheckBox TValue="bool" Value="@GetActiveBuffer(u)" ValueChanged="@(v => SetActiveBuffer(u, v))" Disabled="@(IsLoading || IsSaving)" />
                         </EditTemplate>
                     </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="PermissionVersion" Title="Ver. Permisos" Width="120px" TextAlign="TextAlign.Center" Filterable="false" />
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Context="u" Filterable="false" Title="Acciones" Width="148px" TextAlign="TextAlign.Center" Frozen="true" FrozenPosition="FrozenColumnPosition.Right">
                         <Template Context="u">
                             <RadzenButton Icon="edit" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Editar roles, áreas y aplicaciones" AriaLabel="Editar" Click="@(args => EditRow(u))" Disabled="@(IsLoading || IsSaving)" class="rz-mr-1" />

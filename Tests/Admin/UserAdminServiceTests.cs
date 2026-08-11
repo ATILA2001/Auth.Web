@@ -77,6 +77,31 @@ public class UserAdminServiceTests
         Assert.Contains(areaId, dto.AreaIds);
         Assert.Contains(dto.RoleFilterOptions, option => option.Value == "Admin");
         Assert.Contains(dto.AreaFilterOptions, option => option.Value == "IT");
+        Assert.Contains(dto.ClientFilterOptions, option => option.Value == "(VACÍO)");
+        Assert.Equal("(VACÍO)", dto.FullNameFilterValue);
+    }
+
+    [Fact]
+    public async Task GetUsersAsync_Exposes_Empty_Access_Values_As_Filter_Options()
+    {
+        var factory = CreateFactory();
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.Users.Add(new ApplicationUser { Id = "u-empty", UserName = "empty" });
+            await seed.SaveChangesAsync();
+        }
+
+        var service = new UserAdminService(
+            new UserAdminRepository(factory),
+            new Mock<IRoutingRepository>().Object,
+            CreateUserManagerMock().Object,
+            new Mock<IPermissionAuditService>().Object);
+
+        var user = Assert.Single(await service.GetUsersAsync());
+
+        Assert.Contains(user.RoleFilterOptions, option => option.Value == "(VACÍO)");
+        Assert.Contains(user.AreaFilterOptions, option => option.Value == "(VACÍO)");
+        Assert.Contains(user.ClientFilterOptions, option => option.Value == "(VACÍO)");
     }
 
     [Fact]
