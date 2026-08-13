@@ -123,11 +123,6 @@ public partial class AdminLayout : LayoutComponentBase, IDisposable
 
     private void ToggleAppSwitcher() => _appSwitcherOpen = !_appSwitcherOpen;
 
-    private static string GetAppDisplayName(ApplicationClientAdminDto client)
-        => !string.IsNullOrWhiteSpace(client.Description)
-            ? client.Description
-            : client.ClientId;
-
     private static string GetDisplayName(ApplicationUser? user)
     {
         if (user is null)
