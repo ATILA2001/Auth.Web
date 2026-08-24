@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <!-- Use the SDK's centralized artifact layout for this repository. -->
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+
+    <!-- Ignore legacy or manually-created artifacts inside the project tree. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Tests\**;artifacts\**;TestResults\**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>
