@@ -6,7 +6,7 @@
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "build-auth",
-            "program": "${workspaceFolder}/bin/Debug/net10.0/Auth.Web.dll",
+            "program": "${workspaceFolder}/artifacts/bin/Auth.Web/debug/Auth.Web.dll",
             "cwd": "${workspaceFolder}",
             "stopAtEntry": false,
             "serverReadyAction": {
@@ -24,7 +24,7 @@
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "build-auth",
-            "program": "${workspaceFolder}/bin/Debug/net10.0/Auth.Web.dll",
+            "program": "${workspaceFolder}/artifacts/bin/Auth.Web/debug/Auth.Web.dll",
             "cwd": "${workspaceFolder}",
             "stopAtEntry": false,
             "terminateChildProcesses": true,
