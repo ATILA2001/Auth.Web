@@ -93,7 +93,6 @@ public sealed class AuthFlowService : IAuthFlowService
         var testUser = isDbTest ? null : TryGetTestUser(dto.UserNameOrEmail);
 #else
         var testUser = (TestUserOptions?)null;
-        const bool isDbTest = false;
 #endif
 
         // Prevalidación local obligatoria: ningún usuario inexistente, inactivo o sin
