@@ -122,4 +122,45 @@ public class RoutingServiceTests
         var route = Assert.Single(routes);
         Assert.Equal("app-b", route.ClientId);
     }
+
+    [Fact]
+    public async Task ResolveAllForUserAsync_Admin_Returns_Only_Active_Applications()
+    {
+        using var db = CreateDb("admin-routes" + Guid.NewGuid());
+        var area = new Area { Name = "Operaciones" };
+        var activeClient = new ApplicationClient
+        {
+            ClientId = "active-app",
+            Description = "Aplicación activa",
+            AllowedReturnUrlsJson = "[\"https://active-app/\"]"
+        };
+        var inactiveClient = new ApplicationClient
+        {
+            ClientId = "inactive-app",
+            Description = "Aplicación desactivada",
+            AllowedReturnUrlsJson = "[\"https://inactive-app/\"]"
+        };
+        db.AddRange(area, activeClient, inactiveClient);
+        await db.SaveChangesAsync();
+        db.AreaRoutes.AddRange(
+            new AreaRoute { AreaId = area.Id, ClientId = activeClient.Id, IsActive = true, Priority = 1 },
+            new AreaRoute { AreaId = area.Id, ClientId = inactiveClient.Id, IsActive = false, Priority = 2 });
+        await db.SaveChangesAsync();
+
+        var userManager = new Mock<UserManager<ApplicationUser>>(new Mock<IUserStore<ApplicationUser>>().Object, null!, null!, null!, null!, null!, null!, null!, null!);
+        var admin = new ApplicationUser { Id = "admin-1", UserName = "admin@corp" };
+        userManager.Setup(manager => manager.FindByIdAsync(admin.Id)).ReturnsAsync(admin);
+        userManager.Setup(manager => manager.IsInRoleAsync(admin, "Admin")).ReturnsAsync(true);
+
+        var service = new Auth.Web.Services.Implementations.Routing.RoutingService(
+            new RoutingRepository(db),
+            userManager.Object,
+            new Mock<Microsoft.Extensions.Logging.ILogger<Auth.Web.Services.Implementations.Routing.RoutingService>>().Object,
+            new Auth.Web.Services.Implementations.Clients.ClientService(new Auth.Web.Repositories.Implementations.Clients.ClientRepository(db)));
+
+        var routes = await service.ResolveAllForUserAsync(admin.Id);
+
+        var route = Assert.Single(routes);
+        Assert.Equal(activeClient.ClientId, route.ClientId);
+    }
 }

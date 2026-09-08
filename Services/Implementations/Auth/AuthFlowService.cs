@@ -443,44 +443,24 @@ public sealed class AuthFlowService : IAuthFlowService
             return null;
 
         var roles = (IReadOnlyCollection<string>)await _userManagement.GetRolesAsync(user);
-        var isAdmin = roles.Contains("Admin", StringComparer.OrdinalIgnoreCase) ||
-                      roles.Contains("Administrador", StringComparer.OrdinalIgnoreCase);
 
         var client = await _clientService.GetAsync(clientId);
         if (client is null)
             return null;
 
-        string returnUrl;
-        IReadOnlyList<string> allAvailableAppIds;
-
-        if (isAdmin)
+        var allRoutes = await _routingService.ResolveAllForUserAsync(userId, ct);
+        var route = allRoutes.FirstOrDefault(r => string.Equals(r.ClientId, clientId, StringComparison.OrdinalIgnoreCase));
+        if (route == default)
         {
-            // Admin bypass: no requiere AreaRoute, tiene acceso a todas las apps
-            var defaultUrl = _clientService.GetDefaultReturnUrl(client);
-            if (string.IsNullOrWhiteSpace(defaultUrl))
-                return null;
-            returnUrl = defaultUrl;
-            allAvailableAppIds = (await _clientService.GetAllAsync(ct))
-                .Select(c => c.ClientId)
-                .Where(id => !string.IsNullOrWhiteSpace(id))
-                .ToList();
+            _logger.LogWarning("SelectApp: usuario '{UserId}' no tiene acceso a la aplicación activa '{ClientId}'.", userId, clientId);
+            return null;
         }
-        else
-        {
-            var allRoutes = await _routingService.ResolveAllForUserAsync(userId, ct);
-            var route = allRoutes.FirstOrDefault(r => string.Equals(r.ClientId, clientId, StringComparison.OrdinalIgnoreCase));
-            if (route == default)
-            {
-                _logger.LogWarning("SelectApp: usuario '{UserId}' no tiene acceso a la aplicación '{ClientId}'.", userId, clientId);
-                return null;
-            }
 
-            returnUrl = route.ReturnUrl;
-            if (string.IsNullOrWhiteSpace(returnUrl) || !_clientService.IsReturnUrlAllowed(client, returnUrl))
-                return null;
+        var returnUrl = route.ReturnUrl;
+        if (string.IsNullOrWhiteSpace(returnUrl) || !_clientService.IsReturnUrlAllowed(client, returnUrl))
+            return null;
 
-            allAvailableAppIds = allRoutes.Select(r => r.ClientId).ToList();
-        }
+        var allAvailableAppIds = allRoutes.Select(r => r.ClientId).ToList();
 
         var rawPermissions = await _permissionService.GetAsync(user.UserName!, clientId: client.Id, roleNamesOverride: roles);
         var apps = new List<string> { clientId };

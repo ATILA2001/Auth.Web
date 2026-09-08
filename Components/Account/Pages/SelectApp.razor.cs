@@ -55,24 +55,10 @@ public partial class SelectApp : ComponentBase
         {
             var clients = await AdminClientService.GetClientsAsync();
 
-            if (IsAdmin)
-            {
-                _apps = clients
-                    .Select(c => new AppPickerOption(
-                        c.ClientId,
-                        c.AllowedReturnUrls.FirstOrDefault() ?? string.Empty,
-                        c.Description,
-                        GetAppIcon(c.Icon)))
-                    .Where(a => !string.IsNullOrWhiteSpace(a.ReturnUrl))
-                    .ToList();
-            }
-            else
-            {
-                var routes = await RoutingService.ResolveAllForUserAsync(userId);
-                _apps = routes
-                    .Select(route => CreateAppPickerOption(route, clients))
-                    .ToList();
-            }
+            var routes = await RoutingService.ResolveAllForUserAsync(userId);
+            _apps = routes
+                .Select(route => CreateAppPickerOption(route, clients))
+                .ToList();
         }
     }
 

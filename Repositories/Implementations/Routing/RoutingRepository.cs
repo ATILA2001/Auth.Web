@@ -68,6 +68,21 @@ public sealed class RoutingRepository : IRoutingRepository
             .ToList();
     }
 
+    public async Task<IReadOnlyList<AreaRoute>> GetDistinctActiveRoutesAsync(CancellationToken ct = default)
+    {
+        var allRoutes = await _db.AreaRoutes
+            .AsNoTracking()
+            .Where(route => route.IsActive && route.AreaId.HasValue && route.ClientId.HasValue)
+            .Include(route => route.Client)
+            .OrderBy(route => route.Priority)
+            .ToListAsync(ct);
+
+        return allRoutes
+            .GroupBy(route => route.ClientId)
+            .Select(group => group.First())
+            .ToList();
+    }
+
     public async Task<IReadOnlyCollection<string>> GetClientIdsForAreasAsync(IEnumerable<int> areaIds, CancellationToken ct = default)
     {
         var ids = areaIds?.Distinct().ToArray() ?? Array.Empty<int>();

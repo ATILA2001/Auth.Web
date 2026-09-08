@@ -66,15 +66,20 @@ public sealed class RoutingService : IRoutingService
     public async Task<IReadOnlyList<(string ClientId, string ReturnUrl)>> ResolveAllForUserAsync(string userId, CancellationToken ct = default)
     {
         var user = await _userManager.FindByIdAsync(userId);
-        if (user != null && await _userManager.IsInRoleAsync(user, "Admin"))
-            return [];
+        IReadOnlyList<AreaRoute> routes;
+        if (user != null && await IsAdministratorAsync(user))
+        {
+            routes = await _repository.GetDistinctActiveRoutesAsync(ct);
+        }
+        else
+        {
+            var areaIds = await _repository.GetUserAreaIdsAsync(userId, ct);
+            var clientIds = await _repository.GetUserApplicationClientIdsAsync(userId, ct);
+            if (areaIds.Count == 0 || clientIds.Count == 0)
+                return [];
 
-        var areaIds = await _repository.GetUserAreaIdsAsync(userId, ct);
-        var clientIds = await _repository.GetUserApplicationClientIdsAsync(userId, ct);
-        if (areaIds.Count == 0 || clientIds.Count == 0)
-            return [];
-
-        var routes = await _repository.GetDistinctActiveRoutesForAreasAsync(areaIds, clientIds, ct);
+            routes = await _repository.GetDistinctActiveRoutesForAreasAsync(areaIds, clientIds, ct);
+        }
 
         var result = new List<(string ClientId, string ReturnUrl)>();
         foreach (var route in routes)
@@ -91,4 +96,8 @@ public sealed class RoutingService : IRoutingService
 
         return result;
     }
+
+    private async Task<bool> IsAdministratorAsync(ApplicationUser user)
+        => await _userManager.IsInRoleAsync(user, "Admin")
+           || await _userManager.IsInRoleAsync(user, "Administrador");
 }
