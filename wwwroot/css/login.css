@@ -125,6 +125,10 @@
     transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
+.app-selector-card {
+    min-height: 10.5rem;
+}
+
 .app-selector .app-selector-link,
 .app-selector .app-selector-link:hover,
 .app-selector .app-selector-link:focus-visible {
