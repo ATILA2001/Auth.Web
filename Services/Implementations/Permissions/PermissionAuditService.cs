@@ -59,4 +59,59 @@ public sealed class PermissionAuditService : IPermissionAuditService
                 s => s.SetProperty(u => u.PermissionVersion, u => u.PermissionVersion + 1),
                 ct);
     }
+
+    public async Task InvalidatePageUsersAsync(
+        int pageId,
+        CancellationToken ct = default)
+    {
+        var areaUsers = _db.UserAreas
+            .Where(userArea => _db.AreaPagePermissions.Any(permission =>
+                permission.PageId == pageId && permission.AreaId == userArea.AreaId))
+            .Select(userArea => userArea.UserId);
+        var overrideUsers = _db.UserPageOverrides
+            .Where(userOverride => userOverride.PageId == pageId)
+            .Select(userOverride => userOverride.UserId);
+        var affectedUserIds = await areaUsers
+            .Concat(overrideUsers)
+            .Distinct()
+            .ToListAsync(ct);
+
+        await IncrementUserPermissionVersionsAsync(affectedUserIds, ct);
+    }
+
+    public async Task InvalidateActionUsersAsync(
+        int actionPermissionId,
+        CancellationToken ct = default)
+    {
+        var areaUsers = _db.UserAreas
+            .Where(userArea => _db.AreaPagePermissions.Any(permission =>
+                permission.ActionPermissionId == actionPermissionId
+                && permission.AreaId == userArea.AreaId))
+            .Select(userArea => userArea.UserId);
+        var overrideUsers = _db.UserPageOverrides
+            .Where(userOverride => userOverride.ActionPermissionId == actionPermissionId)
+            .Select(userOverride => userOverride.UserId);
+        var affectedUserIds = await areaUsers
+            .Concat(overrideUsers)
+            .Distinct()
+            .ToListAsync(ct);
+
+        await IncrementUserPermissionVersionsAsync(affectedUserIds, ct);
+    }
+
+    private async Task IncrementUserPermissionVersionsAsync(
+        IReadOnlyCollection<string> userIds,
+        CancellationToken ct = default)
+    {
+        if (userIds.Count == 0)
+            return;
+
+        await _db.Users
+            .Where(user => userIds.Contains(user.Id))
+            .ExecuteUpdateAsync(
+                users => users.SetProperty(
+                    user => user.PermissionVersion,
+                    user => user.PermissionVersion + 1),
+                ct);
+    }
 }

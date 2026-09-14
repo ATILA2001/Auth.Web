@@ -7,6 +7,8 @@ using Auth.Web.Repositories.Implementations.Admin;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore.Storage;
+using Auth.Web.Services.Abstractions.Permissions;
+using Moq;
 using Xunit;
 
 namespace Auth.Web.Tests.Admin;
@@ -26,6 +28,8 @@ public class ActionPermissionAdminServiceTests
             opts.UseInMemoryDatabase(dbName, SharedRoot)
                 .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.ManyServiceProvidersCreatedWarning)));
         services.AddScoped<IActionPermissionAdminRepository, ActionPermissionAdminRepository>();
+        var auditService = new Mock<IPermissionAuditService>();
+        services.AddSingleton(auditService.Object);
         services.AddScoped<IAdminActionPermissionService, ActionPermissionAdminService>();
         return services.BuildServiceProvider();
     }
@@ -170,6 +174,9 @@ public class ActionPermissionAdminServiceTests
         var updated = await service.GetActionByIdAsync(actionId);
         Assert.NotNull(updated);
         Assert.Equal("NewName", updated.Name);
+        Mock.Get(provider.GetRequiredService<IPermissionAuditService>()).Verify(
+            audit => audit.InvalidateActionUsersAsync(actionId, It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
@@ -192,6 +199,32 @@ public class ActionPermissionAdminServiceTests
 
         var result = await service.GetActionByIdAsync(actionId);
         Assert.Null(result);
+        Mock.Get(provider.GetRequiredService<IPermissionAuditService>()).Verify(
+            audit => audit.InvalidateActionUsersAsync(actionId, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateActionAsync_EquivalentName_DoesNotInvalidatePermissions()
+    {
+        var provider = CreateServiceProvider(Guid.NewGuid().ToString());
+        int actionId;
+        using (var scope = provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+            var action = new ActionPermission { Name = "Edit" };
+            db.ActionPermissions.Add(action);
+            await db.SaveChangesAsync();
+            actionId = action.Id;
+        }
+
+        await provider.GetRequiredService<IAdminActionPermissionService>()
+            .UpdateActionAsync(actionId, "edit");
+
+        Mock.Get(provider.GetRequiredService<IPermissionAuditService>()).Verify(
+            audit => audit.InvalidateActionUsersAsync(
+                It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]

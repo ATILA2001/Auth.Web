@@ -2,17 +2,15 @@ using Auth.Web.Data.Entities;
 using Auth.Web.Services.Abstractions.Admin;
 using Auth.Web.Application.Admin.Dtos;
 using Auth.Web.Repositories.Abstractions.Admin;
+using Auth.Web.Services.Abstractions.Permissions;
 
 namespace Auth.Web.Services.Implementations.Admin;
 
-public sealed class PageAdminService : IAdminPageService
+public sealed class PageAdminService(
+    IPageAdminRepository repository,
+    IPermissionAuditService permissionAuditService) : IAdminPageService
 {
-    private readonly IPageAdminRepository _repository;
-
-    public PageAdminService(IPageAdminRepository repository)
-    {
-        _repository = repository;
-    }
+    private readonly IPageAdminRepository _repository = repository;
 
     public async Task<IReadOnlyCollection<PageAdminDto>> GetPagesAsync(CancellationToken cancellationToken = default)
     {
@@ -51,11 +49,27 @@ public sealed class PageAdminService : IAdminPageService
         return page.Id;
     }
 
-    public Task UpdatePageAsync(int pageId, string name, string url, int? clientId, CancellationToken cancellationToken = default)
-        => _repository.UpdateAsync(pageId, name, url, clientId, cancellationToken);
+    public async Task UpdatePageAsync(int pageId, string name, string url, int? clientId, CancellationToken cancellationToken = default)
+    {
+        var current = await _repository.GetByIdAsync(pageId, cancellationToken);
+        if (current is null)
+            return;
 
-    public Task DeletePageAsync(int pageId, CancellationToken cancellationToken = default)
-        => _repository.DeleteAsync(pageId, cancellationToken);
+        var permissionsChanged = !string.Equals(current.Url, url.Trim(), StringComparison.OrdinalIgnoreCase)
+            || current.ClientId != clientId;
+        if (await _repository.UpdateAsync(pageId, name, url, clientId, cancellationToken)
+            && permissionsChanged)
+            await permissionAuditService.InvalidatePageUsersAsync(pageId, cancellationToken);
+    }
+
+    public async Task DeletePageAsync(int pageId, CancellationToken cancellationToken = default)
+    {
+        if (await _repository.GetByIdAsync(pageId, cancellationToken) is null)
+            return;
+
+        await permissionAuditService.InvalidatePageUsersAsync(pageId, cancellationToken);
+        await _repository.DeleteAsync(pageId, cancellationToken);
+    }
 
     private static PageAdminDto MapPage(Page page, int permissionCount, int areaCount) => new()
     {

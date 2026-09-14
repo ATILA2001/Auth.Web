@@ -7,6 +7,8 @@ using Auth.Web.Repositories.Implementations.Admin;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore.Storage;
+using Auth.Web.Services.Abstractions.Permissions;
+using Moq;
 using Xunit;
 
 namespace Auth.Web.Tests.Admin;
@@ -26,6 +28,8 @@ public class PageAdminServiceTests
             opts.UseInMemoryDatabase(dbName, SharedRoot)
                 .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.ManyServiceProvidersCreatedWarning)));
         services.AddScoped<IPageAdminRepository, PageAdminRepository>();
+        var auditService = new Mock<IPermissionAuditService>();
+        services.AddSingleton(auditService.Object);
         services.AddScoped<IAdminPageService, PageAdminService>();
         return services.BuildServiceProvider();
     }
@@ -194,6 +198,9 @@ public class PageAdminServiceTests
         Assert.NotNull(updated);
         Assert.Equal("New", updated.Name);
         Assert.Equal("/new", updated.Url);
+        Mock.Get(provider.GetRequiredService<IPermissionAuditService>()).Verify(
+            audit => audit.InvalidatePageUsersAsync(pageId, It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
@@ -216,6 +223,32 @@ public class PageAdminServiceTests
 
         var result = await service.GetPageByIdAsync(pageId);
         Assert.Null(result);
+        Mock.Get(provider.GetRequiredService<IPermissionAuditService>()).Verify(
+            audit => audit.InvalidatePageUsersAsync(pageId, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdatePageAsync_NameOnlyChange_DoesNotInvalidatePermissions()
+    {
+        var provider = CreateServiceProvider(Guid.NewGuid().ToString());
+        int pageId;
+        using (var scope = provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+            var page = new Page { Name = "Old", Url = "/same", ClientId = null };
+            db.Pages.Add(page);
+            await db.SaveChangesAsync();
+            pageId = page.Id;
+        }
+
+        await provider.GetRequiredService<IAdminPageService>()
+            .UpdatePageAsync(pageId, "New", "/same", null);
+
+        Mock.Get(provider.GetRequiredService<IPermissionAuditService>()).Verify(
+            audit => audit.InvalidatePageUsersAsync(
+                It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]

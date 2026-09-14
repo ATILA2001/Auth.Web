@@ -21,4 +21,12 @@ public interface IPermissionAuditService
     /// Llamar al cambiar roles, áreas o UserPageOverrides de ese usuario.
     /// </summary>
     Task IncrementUserPermissionVersionAsync(string userId, CancellationToken ct = default);
+
+    Task InvalidatePageUsersAsync(
+        int pageId,
+        CancellationToken ct = default);
+
+    Task InvalidateActionUsersAsync(
+        int actionPermissionId,
+        CancellationToken ct = default);
 }
