@@ -19,11 +19,14 @@ public partial class SelectApp : ComponentBase
     [Inject] private NavigationManager NavigationManager { get; set; } = default!;
     [Inject] private IAntiforgery Antiforgery { get; set; } = default!;
     [Inject] private IHttpContextAccessor HttpContextAccessor { get; set; } = default!;
+    [Inject] private IWebHostEnvironment HostEnvironment { get; set; } = default!;
 
     public string? ErrorMessage { get; private set; }
     public bool IsAdmin { get; private set; }
     public string? AntiforgeryFieldName { get; private set; }
     public string? AntiforgeryToken { get; private set; }
+
+    private bool IsTestEnvironment => !HostEnvironment.IsProduction();
 
     protected override async Task OnInitializedAsync()
     {

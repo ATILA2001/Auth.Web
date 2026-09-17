@@ -17,6 +17,7 @@ public partial class Login : ComponentBase, IDisposable
     [Inject] private IUserRegistrationService UserRegistrationService { get; set; } = null!;
     [Inject] private IAntiforgery Antiforgery { get; set; } = null!;
     [Inject] private PersistentComponentState ApplicationState { get; set; } = null!;
+    [Inject] private IWebHostEnvironment HostEnvironment { get; set; } = null!;
 
     private LoginViewModel _vm = null!;
     private bool IsFlipped { get; set; }
@@ -24,6 +25,8 @@ public partial class Login : ComponentBase, IDisposable
     private string? _antiforgeryFieldName;
     private string? _antiforgeryToken;
     private PersistingComponentStateSubscription? _subscription;
+
+    private bool IsTestEnvironment => !HostEnvironment.IsProduction();
 
     private string loginUser
     {

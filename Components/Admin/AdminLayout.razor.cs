@@ -26,6 +26,9 @@ public partial class AdminLayout : LayoutComponentBase, IDisposable
     private AuthenticationStateProvider AuthStateProvider { get; set; } = default!;
 
     [Inject]
+    private IWebHostEnvironment HostEnvironment { get; set; } = default!;
+
+    [Inject]
     private UserManager<ApplicationUser> UserManager { get; set; } = default!;
 
     [Inject]
@@ -42,6 +45,8 @@ public partial class AdminLayout : LayoutComponentBase, IDisposable
 
     [Inject]
     private NotificationService NotificationService { get; set; } = default!;
+
+    private bool IsTestEnvironment => !HostEnvironment.IsProduction();
 
     protected override async Task OnInitializedAsync()
     {

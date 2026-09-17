@@ -4,6 +4,8 @@ namespace Auth.Web.Components.Layout
 {
     public partial class MainLayout : LayoutComponentBase
     {
-        // Layout simple, sin lógica adicional.
+        [Inject] private IWebHostEnvironment HostEnvironment { get; set; } = null!;
+
+        private bool IsTestEnvironment => !HostEnvironment.IsProduction();
     }
 }

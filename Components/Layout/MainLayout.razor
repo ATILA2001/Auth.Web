@@ -2,6 +2,13 @@
 
 <RadzenLayout>
     <RadzenBody>
+        @if (IsTestEnvironment)
+        {
+            <div aria-label="Entorno de pruebas"
+                 style="align-items: center; background-color: #ffc107; color: #1a1a1a; display: flex; font-size: 0.75rem; font-weight: 800; justify-content: center; letter-spacing: 0.08em; padding: 0.125rem; position: relative; text-align: center;">
+                <span>⚠ ENTORNO DE PRUEBAS — TESTING</span>
+            </div>
+        }
         <div class="rz-p-3">
             @Body
         </div>
