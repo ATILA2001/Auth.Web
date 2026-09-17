@@ -26,10 +26,10 @@
                     </RadzenStack>
                 </HeaderTemplate>
                 <Columns>
-                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="FullNameFilterValue" Title="Usuario" Width="240px" Frozen="true" FrozenPosition="FrozenColumnPosition.Left">
+                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="FullNameFilterValue" Title="Usuario" Width="260px" Frozen="true" FrozenPosition="FrozenColumnPosition.Left">
                         <Template Context="u">@u.FullName</Template>
                     </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="UserName" Title="CUIL" Width="140px" />
+                    <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="UserName" Title="CUIL" Width="220px" />
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="Email" Title="Correo" Width="280px" />
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Property="RoleFilterOptions" FilterProperty="Value" Type="typeof(IEnumerable<string>)" Title="Roles" Width="180px">
                         <Template Context="u">@string.Join(", ", u.Roles)</Template>
