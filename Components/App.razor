@@ -16,6 +16,13 @@
 </head>
 
 <body>
+    @if (IsTestEnvironment)
+    {
+        <div aria-label="Entorno de pruebas"
+             style="align-items: center; background-color: #ffc107; color: #1a1a1a; display: flex; font-size: 0.75rem; font-weight: 800; justify-content: center; left: 0; letter-spacing: 0.08em; padding: 0.125rem; position: fixed; text-align: center; top: 0; width: 100%; z-index: 1000;">
+            <span>⚠ ENTORNO DE PRUEBAS — TESTING ⚠</span>
+        </div>
+    }
     <Routes @rendermode="RenderModeForPage" />
 
     <script src="_framework/blazor.web.js"></script>
