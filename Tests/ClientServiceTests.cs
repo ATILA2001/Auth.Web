@@ -5,12 +5,71 @@ using Auth.Web.Data;
 using Auth.Web.Data.Entities;
 using Auth.Web.Repositories.Implementations.Clients;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace Auth.Web.Tests;
 
 public class ClientServiceTests
 {
+    [Fact]
+    public void DevelopmentRedirect_RemovesDeployedApplicationPrefix()
+    {
+        using var db = CreateDb(Guid.NewGuid().ToString());
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost");
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string?>
+            {
+                ["DevelopmentRedirects:LOYS TEST"] = "https://localhost:7033/"
+            }).Build();
+        var service = new Auth.Web.Services.Implementations.Clients.ClientService(
+            new ClientRepository(db), configuration: configuration,
+            httpContextAccessor: new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = context });
+        var client = new ApplicationClient
+        {
+            ClientId = "LOYS TEST", Description = "LOYS",
+            AllowedReturnUrlsJson = JsonSerializer.Serialize(new[] { "https://server/loys/" })
+        };
+        Assert.Equal("https://localhost:7033/home?x=1", service.ResolveReturnUrlForCurrentEnvironment(client, "https://server/loys/home?x=1"));
+    }
+
+    [Theory]
+    [InlineData("https://server/loys/home", true)]
+    [InlineData("https://server/loys", true)]
+    [InlineData("https://server/loys/", true)]
+    [InlineData("https://server/sai/home", false)]
+    [InlineData("https://server/loys-other/home", false)]
+    [InlineData("https://server/loys/../sai/home", false)]
+    [InlineData("https://other/loys/home", false)]
+    public void ReturnUrl_IsRestrictedToApplicationPath(string url, bool expected)
+    {
+        using var db = CreateDb(Guid.NewGuid().ToString());
+        var service = new Auth.Web.Services.Implementations.Clients.ClientService(new ClientRepository(db));
+        var client = new ApplicationClient
+        {
+            ClientId = "LOYS TEST", Description = "LOYS",
+            AllowedReturnUrlsJson = JsonSerializer.Serialize(new[] { "https://server/loys/" })
+        };
+        Assert.Equal(expected, service.IsReturnUrlAllowed(client, url));
+    }
+
+    [Theory]
+    [InlineData("https://server/loys/")]
+    [InlineData("https://server/loys")]
+    public void LandingUrl_PreservesApplicationPath(string baseUrl)
+    {
+        using var db = CreateDb(Guid.NewGuid().ToString());
+        var service = new Auth.Web.Services.Implementations.Clients.ClientService(new ClientRepository(db));
+        var client = new ApplicationClient
+        {
+            ClientId = "LOYS TEST", Description = "LOYS",
+            AllowedReturnUrlsJson = JsonSerializer.Serialize(new[] { baseUrl }),
+            DefaultLandingPage = "/home"
+        };
+        Assert.Equal("https://server/loys/home", service.GetLandingUrl(client));
+    }
+
     private static AuthDbContext CreateDb(string dbName)
     {
         var opts = new DbContextOptionsBuilder<AuthDbContext>()

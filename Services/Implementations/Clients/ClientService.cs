@@ -72,10 +72,14 @@ public class ClientService : IClientService
             return false;
         if (!Uri.TryCreate(returnUrl, UriKind.Absolute, out var ret))
             return false;
-        return string.Equals(
+        var sameOrigin = string.Equals(
             allowed.GetLeftPart(UriPartial.Authority),
             ret.GetLeftPart(UriPartial.Authority),
             StringComparison.OrdinalIgnoreCase);
+        var basePath = allowed.AbsolutePath.TrimEnd('/');
+        return sameOrigin && (basePath.Length == 0
+            || string.Equals(ret.AbsolutePath.TrimEnd('/'), basePath, StringComparison.OrdinalIgnoreCase)
+            || ret.AbsolutePath.StartsWith(basePath + "/", StringComparison.OrdinalIgnoreCase));
     }
 
     public string? GetDefaultReturnUrl(ApplicationClient client)
@@ -115,9 +119,14 @@ public class ClientService : IClientService
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
             return baseUrl;
 
+        if (!uri.AbsolutePath.EndsWith('/') && !Path.HasExtension(uri.AbsolutePath))
+            uri = new Uri(baseUrl.TrimEnd('/') + "/");
+
         var builder = new UriBuilder(uri)
         {
-            Path = "/" + path.TrimStart('/')
+            // A trailing slash identifies an application base; legacy file URLs
+            // continue to resolve their landing page relative to the containing directory.
+            Path = new Uri(uri, path.TrimStart('/')).AbsolutePath
         };
         return builder.Uri.ToString();
     }
@@ -154,7 +163,7 @@ public class ClientService : IClientService
 
         var builder = new UriBuilder(localBaseUri)
         {
-            Path = requestedUri.AbsolutePath,
+            Path = localBaseUri.AbsolutePath.TrimEnd('/') + "/" + GetApplicationRelativePath(client, requestedUri),
             Query = requestedUri.Query,
             Fragment = requestedUri.Fragment
         };
@@ -170,6 +179,25 @@ public class ClientService : IClientService
             _environment?.EnvironmentName);
 
         return rewrittenUrl;
+    }
+
+    private string GetApplicationRelativePath(ApplicationClient client, Uri requestedUri)
+    {
+        try
+        {
+            var urls = JsonSerializer.Deserialize<List<string>>(client.AllowedReturnUrlsJson) ?? [];
+            var baseUrl = urls.FirstOrDefault(url => IsSameOrigin(url, requestedUri.ToString()));
+            if (baseUrl is not null && Uri.TryCreate(baseUrl, UriKind.Absolute, out var applicationBase))
+                return requestedUri.AbsolutePath[applicationBase.AbsolutePath.TrimEnd('/').Length..].TrimStart('/');
+        }
+        catch (JsonException exception)
+        {
+            _logger?.LogWarning(exception,
+                "No se pudo resolver el path relativo para el cliente {ClientId}: AllowedReturnUrlsJson inválido.",
+                client.ClientId);
+            return requestedUri.AbsolutePath.TrimStart('/');
+        }
+        return requestedUri.AbsolutePath.TrimStart('/');
     }
 
     private string? GetConfiguredDevelopmentRedirect(params string?[] appIds)

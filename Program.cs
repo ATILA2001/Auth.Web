@@ -109,6 +109,7 @@ builder.Services.AddAuthentication(options =>
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.Cookie.Name = sharedCookieName;
+    options.Cookie.Path = "/";
     options.Cookie.Domain = string.IsNullOrWhiteSpace(sharedCookieDomain) ? null : sharedCookieDomain;
     options.Cookie.SameSite = SameSiteMode.None;
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
