@@ -53,29 +53,26 @@ public partial class SelectApp : ComponentBase
 
         if (!string.IsNullOrWhiteSpace(userId))
         {
-            var clients = await AdminClientService.GetClientsAsync();
-
             var routes = await RoutingService.ResolveAllForUserAsync(userId);
+            var clients = (await AdminClientService.GetClientsAsync())
+                .ToLookup(client => client.ClientId, StringComparer.OrdinalIgnoreCase);
             _apps = routes
-                .Select(route => CreateAppPickerOption(route, clients))
+                .Select(route => (Route: route, Client: clients[route.ClientId].FirstOrDefault()))
+                .Where(option => option.Client is { IsActive: true })
+                .Select(option => CreateAppPickerOption(option.Route, option.Client!))
                 .ToList();
         }
     }
 
     private static AppPickerOption CreateAppPickerOption(
         (string ClientId, string ReturnUrl) route,
-        IReadOnlyCollection<ApplicationClientAdminDto> clients)
+        ApplicationClientAdminDto client)
     {
-        var client = clients.FirstOrDefault(candidate => string.Equals(
-            candidate.ClientId,
-            route.ClientId,
-            StringComparison.OrdinalIgnoreCase));
-
         return new AppPickerOption(
             route.ClientId,
             route.ReturnUrl,
-            client?.Description ?? route.ClientId,
-            GetAppIcon(client?.Icon));
+            client.Description,
+            GetAppIcon(client.Icon));
     }
 
     private static string GetAppIcon(string? icon)

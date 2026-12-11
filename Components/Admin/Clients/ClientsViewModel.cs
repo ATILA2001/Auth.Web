@@ -169,6 +169,34 @@ public sealed class ClientsViewModel
         }
     }
 
+    public async Task<ClientsVmResult> SetActiveAsync(ApplicationClientAdminDto client, bool isActive)
+    {
+        try
+        {
+            await _clientService.SetActiveAsync(client.Id, isActive);
+            client.IsActive = isActive;
+            var status = isActive ? "activo" : "suspendido";
+            return ClientsVmResult.Success("Cliente actualizado", $"'{client.ClientId}' está {status}.", requiresReload: false);
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                var persisted = await _clientService.GetClientAsync(client.Id);
+                if (persisted is not null)
+                {
+                    client.IsActive = persisted.IsActive;
+                }
+            }
+            catch (Exception)
+            {
+                // Keep the last known value if the state cannot be refreshed.
+            }
+
+            return ClientsVmResult.Failed("Error al guardar cliente", ex.Message);
+        }
+    }
+
     public async Task<ClientsVmResult> DeleteAsync(int id)
     {
         try

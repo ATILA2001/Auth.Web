@@ -60,6 +60,10 @@
                             <RadzenTextBox Value="@GetLandingPageBuffer(c)" ValueChanged="@(v => SetLandingPageBuffer(c, string.IsNullOrWhiteSpace(v) ? null : v))" Placeholder="/ruta" Disabled="@(IsLoading || IsSaving)" />
                         </EditTemplate>
                     </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="ApplicationClientAdminDto" Property="IsActive" Title="Activa" Width="120px" TextAlign="TextAlign.Center">
+                        <Template Context="c">@ActivityCheckbox(c)</Template>
+                        <EditTemplate Context="c">@ActivityCheckbox(c)</EditTemplate>
+                    </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="ApplicationClientAdminDto" Context="c" Filterable="false" Title="Acciones" Width="112px" TextAlign="TextAlign.Center">
                         <Template Context="c">
                             <RadzenButton Icon="edit" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Editar" AriaLabel="Editar" Click="@(args => EditRow(c))" @onclick:stopPropagation class="rz-mr-2" Disabled="@(IsLoading || IsSaving)" />
@@ -72,3 +76,10 @@
                     </RadzenDataGridColumn>
                 </Columns>
 </RadzenDataGrid>
+
+@code {
+    private RenderFragment ActivityCheckbox(ApplicationClientAdminDto client) => @<RadzenCheckBox
+        @key="@((client.Id, _activityCheckboxVersions.GetValueOrDefault(client.Id)))"
+        TValue="bool" Value="@client.IsActive" ValueChanged="@(value => SetActiveAsync(client, value))"
+        Disabled="@(client.Id <= 0 || IsLoading || IsSaving)" />;
+}

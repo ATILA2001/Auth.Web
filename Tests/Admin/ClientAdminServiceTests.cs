@@ -1,6 +1,8 @@
 using Auth.Web.Services.Implementations.Admin;
 using Auth.Web.Data;
 using Auth.Web.Data.Entities;
+using Auth.Web.Application.Admin.Dtos;
+using Auth.Web.Components.Admin.Clients;
 using Auth.Web.Services.Abstractions.Admin;
 using Auth.Web.Services.Abstractions.Clients;
 using Auth.Web.Repositories.Abstractions.Admin;
@@ -15,6 +17,60 @@ namespace Auth.Web.Tests.Admin;
 
 public class ClientAdminServiceTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Toggle_Write_Error_Uses_Persisted_State_Or_Last_Known_Value(bool canRead)
+    {
+        var admin = new Mock<IAdminClientService>();
+        var row = new ApplicationClientAdminDto { Id = 1, ClientId = "A", IsActive = true };
+        admin.Setup(service => service.SetActiveAsync(row.Id, false, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Write failed"));
+        var read = admin.Setup(service => service.GetClientAsync(row.Id, It.IsAny<CancellationToken>()));
+        if (canRead)
+        {
+            // Another administrator suspended A since the grid loaded.
+            read.ReturnsAsync(new ApplicationClientAdminDto { Id = row.Id, IsActive = false });
+        }
+        else
+        {
+            read.ThrowsAsync(new InvalidOperationException("Read failed"));
+        }
+
+        var result = await new ClientsViewModel(admin.Object).SetActiveAsync(row, false);
+
+        Assert.Equal(ClientsVmOutcome.Error, result.Outcome);
+        Assert.Equal("Write failed", result.Message);
+        Assert.Equal(!canRead, row.IsActive);
+    }
+
+    [Fact]
+    public async Task SetActiveAsync_Persists_Desired_State_Without_Changing_Client_Fields()
+    {
+        var services = new ServiceCollection();
+        var dbName = Guid.NewGuid().ToString();
+        services.AddDbContextFactory<AuthDbContext>(opts => opts.UseInMemoryDatabase(dbName));
+        services.AddScoped<IClientService>(_ => Mock.Of<IClientService>());
+        services.AddScoped<IClientAdminRepository, ClientAdminRepository>();
+        services.AddScoped<IAdminClientService, ClientAdminService>();
+        await using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var admin = scope.ServiceProvider.GetRequiredService<IAdminClientService>();
+        var id = await admin.CreateClientAsync("A", "App A", null, ["https://a.example.test"], null);
+
+        Assert.True((await admin.GetClientAsync(id))!.IsActive);
+        await admin.SetActiveAsync(id, false);
+        await admin.SetActiveAsync(id, false);
+        await admin.UpdateClientAsync(id, "A", "Edited", null, ["https://a.example.test"], null);
+        var suspended = (await admin.GetClientAsync(id))!;
+        Assert.False(suspended.IsActive);
+        Assert.Equal("Edited", suspended.Description);
+
+        await admin.SetActiveAsync(id, true);
+        Assert.True((await admin.GetClientAsync(id))!.IsActive);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => admin.SetActiveAsync(id + 1, false));
+    }
+
     [Fact]
     public async Task CreateClientAsync_Rejects_Empty_Description()
     {

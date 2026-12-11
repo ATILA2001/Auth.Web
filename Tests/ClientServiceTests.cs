@@ -13,6 +13,49 @@ namespace Auth.Web.Tests;
 public class ClientServiceTests
 {
     [Fact]
+    public async Task GetAsync_Observes_Suspension_Even_When_Client_Is_Already_Tracked()
+    {
+        var name = Guid.NewGuid().ToString();
+        await using var request = CreateDb(name);
+        var tracked = new ApplicationClient { ClientId = "A" };
+        request.Add(tracked);
+        await request.SaveChangesAsync();
+        await using (var writer = CreateDb(name))
+        {
+            var persisted = await writer.ApplicationClients.SingleAsync();
+            persisted.IsActive = false;
+            await writer.SaveChangesAsync();
+        }
+
+        var repository = new ClientRepository(request);
+        Assert.True(tracked.IsActive);
+        Assert.False((await repository.GetAsync("A"))!.IsActive);
+        Assert.False(Assert.Single(await repository.GetAllAsync()).IsActive);
+    }
+
+    [Fact]
+    public void Local_Allowance_Is_Not_An_Ownership_Match()
+    {
+        using var db = CreateDb(Guid.NewGuid().ToString());
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost");
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["DevelopmentRedirects:A"] = "https://localhost:7444/a/"
+        }).Build();
+        var service = new Auth.Web.Services.Implementations.Clients.ClientService(
+            new ClientRepository(db), configuration: configuration,
+            httpContextAccessor: new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = context });
+        var a = new ApplicationClient { ClientId = "A" };
+        var b = new ApplicationClient { ClientId = "B" };
+        var url = "https://localhost:7444/a/page";
+
+        Assert.True(service.IsReturnUrlAllowed(b, url));
+        Assert.True(service.MatchesReturnUrl(a, url));
+        Assert.False(service.MatchesReturnUrl(b, url));
+    }
+
+    [Fact]
     public void DevelopmentRedirect_RemovesDeployedApplicationPrefix()
     {
         using var db = CreateDb(Guid.NewGuid().ToString());

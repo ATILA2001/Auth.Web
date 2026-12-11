@@ -69,6 +69,16 @@ public sealed class ClientAdminRepository : IClientAdminRepository
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task SetActiveAsync(int id, bool isActive, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var entity = await db.ApplicationClients.FindAsync(new object[] { id }, ct)
+            ?? throw new KeyNotFoundException("Cliente no encontrado.");
+        entity.IsActive = isActive;
+        db.Entry(entity).Property(client => client.IsActive).IsModified = true;
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task DeleteClientAsync(int id, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);

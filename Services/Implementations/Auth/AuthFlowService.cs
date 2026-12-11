@@ -134,9 +134,6 @@ public sealed class AuthFlowService : IAuthFlowService
         }
 
         var isAdmin = effectiveRoles.Contains("Admin") || effectiveRoles.Contains("Administrador");
-        var hasReturnUrl = !string.IsNullOrWhiteSpace(dto.ReturnUrl);
-        var hasClientId = !string.IsNullOrWhiteSpace(dto.ClientId);
-        var hasClientRequest = hasClientId && hasReturnUrl;
         int? testAreaId = null;
         if (testUser is not null && !string.IsNullOrWhiteSpace(testUser.Area) && int.TryParse(testUser.Area, out var parsedArea))
         {
@@ -146,7 +143,10 @@ public sealed class AuthFlowService : IAuthFlowService
         string? clientId = null;
         string? returnUrl = null;
         ApplicationClient? client = null;
-        var clientResolvedFromReturnUrl = false;
+        var target = new AppAccessTarget(dto.ClientId, dto.ReturnUrl);
+        var hasDirectedDestination = dto.ClientId is not null && dto.ReturnUrl is not null;
+        ApplicationClient? requestedClient = null;
+        ApplicationClient[] requestedUrlMatches = [];
         IReadOnlyList<(string ClientId, string ReturnUrl)> allRoutes = Array.Empty<(string ClientId, string ReturnUrl)>();
 
         if (!isAdmin)
@@ -158,7 +158,13 @@ public sealed class AuthFlowService : IAuthFlowService
                 return await FinalizeResultAsync(BuildLoginRedirect("no_route", "No tiene permisos para acceder a una aplicación.", dto.ReturnUrl, dto.ClientId));
             }
 
-            if (hasClientRequest)
+            if (dto.ClientId is not null && !HasRouteToClient(allRoutes, dto.ClientId))
+            {
+                _logger.LogWarning("Login rechazado antes de AD: usuario '{UserId}' sin ruta activa al cliente '{ClientId}'.", user.Id, dto.ClientId);
+                return await FinalizeResultAsync(BuildLoginRedirect("no_route", "No tiene permisos para acceder a esta aplicación.", dto.ReturnUrl, dto.ClientId));
+            }
+
+            if (hasDirectedDestination)
             {
                 client = await _clientService.GetAsync(dto.ClientId!);
                 if (client is null)
@@ -173,21 +179,43 @@ public sealed class AuthFlowService : IAuthFlowService
                     return await FinalizeResultAsync(BuildLoginRedirect("invalid_return_url", "URL de retorno inválida.", dto.ReturnUrl, dto.ClientId));
                 }
 
-                if (!allRoutes.Any(route => string.Equals(route.ClientId, dto.ClientId, StringComparison.OrdinalIgnoreCase)))
+                var catalog = await ReadAccessCatalogAsync();
+                if (catalog is null)
                 {
-                    _logger.LogWarning("Login rechazado antes de AD: usuario '{UserId}' sin ruta activa al cliente '{ClientId}'.", user.Id, dto.ClientId);
-                    return await FinalizeResultAsync(BuildLoginRedirect("no_route", "No tiene permisos para acceder a esta aplicación.", dto.ReturnUrl, dto.ClientId));
+                    return BuildAccessDenied(dto);
+                }
+
+                requestedClient = catalog.FirstOrDefault(candidate => SameClient(candidate.ClientId, dto.ClientId));
+                requestedUrlMatches = MatchReturnUrl(catalog, dto.ReturnUrl!);
+                if (requestedClient is not null && requestedUrlMatches.Length > 0 &&
+                    !requestedUrlMatches.Any(candidate => SameClient(candidate.ClientId, requestedClient.ClientId)))
+                {
+                    return BuildAccessDenied(dto);
                 }
 
                 clientId = dto.ClientId!;
                 returnUrl = dto.ReturnUrl!;
             }
-            else if (!hasClientId && hasReturnUrl)
+            else if (dto.ClientId is null && dto.ReturnUrl is not null)
             {
-                client = await TryResolveClientFromReturnUrlAsync(dto.ReturnUrl!);
+                var catalog = await ReadAccessCatalogAsync();
+                if (catalog is null)
+                {
+                    return BuildAccessDenied(dto);
+                }
+
+                requestedUrlMatches = MatchReturnUrl(catalog, dto.ReturnUrl);
+                // A shared URL with an unassigned match is denied regardless of suspension.
+                if (requestedUrlMatches.Length > 1 &&
+                    requestedUrlMatches.Any(candidate => !HasRouteToClient(allRoutes, candidate.ClientId)))
+                {
+                    return BuildAccessDenied(dto);
+                }
+
+                client = requestedUrlMatches.Length == 1 ? requestedUrlMatches[0] : null;
                 if (client is not null)
                 {
-                    if (!allRoutes.Any(route => string.Equals(route.ClientId, client.ClientId, StringComparison.OrdinalIgnoreCase)))
+                    if (!HasRouteToClient(allRoutes, client.ClientId))
                     {
                         _logger.LogWarning("Login rechazado antes de AD: usuario '{UserId}' sin ruta activa al cliente inferido '{ClientId}'.", user.Id, client.ClientId);
                         return await FinalizeResultAsync(BuildLoginRedirect("no_route", "No tiene permisos para acceder a esta aplicación.", dto.ReturnUrl, dto.ClientId));
@@ -195,8 +223,21 @@ public sealed class AuthFlowService : IAuthFlowService
 
                     clientId = client.ClientId;
                     returnUrl = dto.ReturnUrl!;
-                    clientResolvedFromReturnUrl = true;
+                    hasDirectedDestination = true;
                 }
+            }
+
+            if (dto.ClientId is not null && dto.ReturnUrl is null)
+            {
+                requestedClient = await _clientService.GetAsync(dto.ClientId);
+            }
+
+            if (!hasDirectedDestination && allRoutes.Count == 1)
+            {
+                var route = allRoutes[0];
+                clientId = route.ClientId;
+                client = await _clientService.GetAsync(clientId);
+                returnUrl = dto.ReturnUrl ?? route.ReturnUrl;
             }
         }
 
@@ -246,6 +287,15 @@ public sealed class AuthFlowService : IAuthFlowService
         }
         if (isAdmin)
         {
+            if (dto.ClientId is not null && dto.ReturnUrl is not null)
+            {
+                var requested = await _clientService.GetAsync(dto.ClientId);
+                if (requested is null || !_clientService.IsReturnUrlAllowed(requested, dto.ReturnUrl))
+                {
+                    return BuildAccessDenied(dto);
+                }
+            }
+
             var adminPermissions = await _permissionService.GetAsync(
                 user.UserName!,
                 roleNamesOverride: effectiveRoles,
@@ -253,92 +303,43 @@ public sealed class AuthFlowService : IAuthFlowService
             var adminClaims = _permissionsAssembler.BuildClaims(user, effectiveRoles, adminPermissions, Array.Empty<string>());
             adminClaims = MergeTestUserClaims(adminClaims, testUser);
             var adminRoutes = await _routingService.ResolveAllForUserAsync(user.Id) ?? Array.Empty<(string ClientId, string ReturnUrl)>();
-            var adminAppIds = adminRoutes.Select(r => r.ClientId).ToList();
-            await SignInAsync(user, adminClaims, adUserInfo?.EmployeeId, adminAppIds);
-
-            return new LoginResult { ShowAppPicker = true };
+            return await SignInAsync(user, adminClaims, adUserInfo?.EmployeeId, adminRoutes, target) == AccessDecision.Allowed
+                ? new LoginResult { ShowAppPicker = true }
+                : BuildAccessDenied(dto);
         }
 
-        if (!hasClientId && hasReturnUrl && !clientResolvedFromReturnUrl)
+        // Suspension can affect access only once the user has proved their credentials.
+        if (requestedClient is { IsActive: false } || !AllowsDestination(requestedUrlMatches, requestedClient?.ClientId))
         {
-            client = await TryResolveClientFromReturnUrlAsync(dto.ReturnUrl!);
-            if (client is not null)
-            {
-                clientId = client.ClientId;
-                returnUrl = dto.ReturnUrl!;
-                clientResolvedFromReturnUrl = true;
-            }
+            return BuildAccessDenied(dto);
         }
 
-        if (!clientResolvedFromReturnUrl && hasClientRequest && client is null)
+        if (!hasDirectedDestination && allRoutes.Count > 1)
         {
-            client = await _clientService.GetAsync(dto.ClientId!);
-            if (client is null)
+            var availableApps = await PartialSignInAsync(user, adUserInfo?.EmployeeId, allRoutes, target);
+            if (availableApps is null)
             {
-                _logger.LogWarning("Login: cliente '{ClientId}' no encontrado en DB.", dto.ClientId);
-                return await FinalizeResultAsync(BuildLoginRedirect("invalid_client", "Aplicación destino inválida.", dto.ReturnUrl, dto.ClientId));
-            }
-            if (!_clientService.IsReturnUrlAllowed(client, dto.ReturnUrl!))
-            {
-                _logger.LogWarning("Login: returnUrl '{ReturnUrl}' no permitida para cliente '{ClientId}'. AllowedUrls={Allowed}",
-                    dto.ReturnUrl, dto.ClientId, client.AllowedReturnUrlsJson);
-                return await FinalizeResultAsync(BuildLoginRedirect("invalid_return_url", "URL de retorno inválida.", dto.ReturnUrl, dto.ClientId));
-            }
-            clientId = dto.ClientId!;
-            returnUrl = dto.ReturnUrl!;
-        }
-        else if (!clientResolvedFromReturnUrl && !hasClientRequest)
-        {
-            // Multiple apps available → partial sign-in and show the app picker
-            if (allRoutes.Count > 1)
-            {
-                await PartialSignInAsync(user, adUserInfo?.EmployeeId);
-
-                var availableApps = allRoutes
-                    .Select(r => new AppPickerOption(r.ClientId, r.ReturnUrl, r.ClientId, "apps"))
-                    .ToList();
-
-                _logger.LogInformation("Login: usuario '{UserId}' tiene {Count} aplicaciones → mostrando selector.",
-                    user.Id, allRoutes.Count);
-
-                return new LoginResult { ShowAppPicker = true, AvailableApps = availableApps };
+                return BuildAccessDenied(dto);
             }
 
-            var routing = allRoutes[0];
-            clientId = routing.ClientId;
-            client = await _clientService.GetAsync(clientId);
-            if (client is null)
-            {
-                return await FinalizeResultAsync(BuildLoginRedirect("invalid_return_url", "Aplicación o URL de retorno inválida.", dto.ReturnUrl, dto.ClientId));
-            }
-
-            if (hasReturnUrl)
-            {
-                if (!_clientService.IsReturnUrlAllowed(client, dto.ReturnUrl!))
-                {
-                    return await FinalizeResultAsync(BuildLoginRedirect("invalid_return_url", "URL de retorno inválida.", dto.ReturnUrl, dto.ClientId));
-                }
-
-                returnUrl = dto.ReturnUrl!;
-            }
-            else
-            {
-                returnUrl = routing.ReturnUrl;
-                if (string.IsNullOrWhiteSpace(returnUrl) || !_clientService.IsReturnUrlAllowed(client, returnUrl))
-                {
-                    return await FinalizeResultAsync(BuildLoginRedirect("invalid_return_url", "Aplicación o URL de retorno inválida.", dto.ReturnUrl, dto.ClientId));
-                }
-            }
+            return new LoginResult { ShowAppPicker = true, AvailableApps = availableApps };
         }
 
-        if (client is null || string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(returnUrl))
+        if (client is null || string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(returnUrl)
+            || !_clientService.IsReturnUrlAllowed(client, returnUrl))
         {
             return await FinalizeResultAsync(BuildLoginRedirect("invalid_return_url", "Aplicación o URL de retorno inválida.", dto.ReturnUrl, dto.ClientId));
         }
 
+        var isAutomaticDestination = dto.ReturnUrl is null && dto.ClientId is null;
+        if (!client.IsActive)
+        {
+            return BuildAccessDenied(dto, automaticTargetSuspended: isAutomaticDestination);
+        }
+
         var rawPermissions = await _permissionService.GetAsync(
             user.UserName!,
-            clientId: client?.Id,
+            clientId: client.Id,
             roleNamesOverride: effectiveRoles,
             areaIdsOverride: testAreaId.HasValue ? new[] { testAreaId.Value } : null);
         var apps = new List<string> { clientId };
@@ -346,37 +347,104 @@ public sealed class AuthFlowService : IAuthFlowService
         claimsModel = MergeTestUserClaims(claimsModel, testUser);
         var activeAppId = GetActiveAppId(claimsModel, clientId);
 
-        await SignInAsync(user, claimsModel, adUserInfo?.EmployeeId, allRoutes.Select(r => r.ClientId).ToList());
-
-        returnUrl = _clientService.ResolveReturnUrlForCurrentEnvironment(client!, returnUrl, activeAppId);
+        var effectiveUrl = _clientService.ResolveReturnUrlForCurrentEnvironment(client, returnUrl, activeAppId);
+        target = target with { Client = client, ReturnUrl = returnUrl, EffectiveUrl = effectiveUrl };
+        var accessDecision = await SignInAsync(user, claimsModel, adUserInfo?.EmployeeId, allRoutes, target);
+        if (accessDecision != AccessDecision.Allowed)
+        {
+            return BuildAccessDenied(dto, automaticTargetSuspended: isAutomaticDestination && accessDecision == AccessDecision.Suspended);
+        }
 
         _logger.LogInformation("Login exitoso: user='{User}' app='{App}' clientId='{ClientId}' → redirectUrl='{RedirectUrl}' permsVersion={Version}",
-            user.UserName, activeAppId, client?.ClientId, returnUrl, rawPermissions.Version);
+            user.UserName, activeAppId, client.ClientId, effectiveUrl, rawPermissions.Version);
 
-        return await FinalizeResultAsync(new LoginResult { RedirectUrl = returnUrl, SignInAdmin = false });
+        return await FinalizeResultAsync(new LoginResult { RedirectUrl = effectiveUrl, SignInAdmin = false });
     }
 
-    private async Task<ApplicationClient?> TryResolveClientFromReturnUrlAsync(string returnUrl, CancellationToken ct = default)
+    private async Task<IReadOnlyList<ApplicationClient>?> ReadAccessCatalogAsync(CancellationToken ct = default)
     {
-        var candidates = (await _clientService.GetAllAsync(ct))
-            .Where(client => _clientService.IsReturnUrlAllowed(client, returnUrl))
-            .ToList();
-
-        if (candidates.Count == 1)
+        try
         {
-            return candidates[0];
+            return await _clientService.GetAllAsync(ct);
         }
-
-        if (candidates.Count > 1)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(
-                "Login: returnUrl '{ReturnUrl}' coincide con múltiples clientes ({Count}); se resolverá por rutas.",
-                returnUrl,
-                candidates.Count);
+            _logger.LogError(ex, "No se pudo comprobar la disponibilidad de las aplicaciones.");
+            return null;
         }
-
-        return null;
     }
+
+    private ApplicationClient[] MatchReturnUrl(IReadOnlyList<ApplicationClient> catalog, string returnUrl)
+        => catalog.Where(client => _clientService.MatchesReturnUrl(client, returnUrl)).ToArray();
+
+    private static bool HasRouteToClient(IReadOnlyList<(string ClientId, string ReturnUrl)> routes, string clientId)
+        => routes.Any(route => SameClient(route.ClientId, clientId));
+
+    private AccessDecision CheckAccess(IReadOnlyList<ApplicationClient> catalog, AppAccessTarget target)
+    {
+        var requested = catalog.FirstOrDefault(client => SameClient(client.ClientId, target.RequestedClientId));
+        if (requested is { IsActive: false })
+        {
+            return AccessDecision.Denied;
+        }
+
+        if (target.RequestedUrl is not null)
+        {
+            var matches = MatchReturnUrl(catalog, target.RequestedUrl);
+            // A shared URL does not identify an active app merely because another match is suspended.
+            if (!AllowsDestination(matches, requested?.ClientId))
+            {
+                return AccessDecision.Denied;
+            }
+        }
+
+        if (target.Client is null)
+        {
+            return AccessDecision.Allowed;
+        }
+
+        var current = catalog.FirstOrDefault(client =>
+            client.Id == target.Client.Id && SameClient(client.ClientId, target.Client.ClientId));
+        if (current is null
+            || !_clientService.IsReturnUrlAllowed(current, target.ReturnUrl!)
+            || !MatchesSelectedClient(MatchReturnUrl(catalog, target.ReturnUrl!), current.ClientId, current.Id)
+            || !MatchesSelectedClient(MatchReturnUrl(catalog, target.EffectiveUrl!), current.ClientId, current.Id))
+        {
+            return AccessDecision.Denied;
+        }
+
+        return current.IsActive ? AccessDecision.Allowed : AccessDecision.Suspended;
+    }
+
+    private static bool AllowsDestination(ApplicationClient[] matches, string? clientId)
+        => clientId is null ? matches.All(client => client.IsActive) : MatchesSelectedClient(matches, clientId);
+
+    // An already resolved client can match its own URL before its suspension is evaluated.
+    private static bool MatchesSelectedClient(ApplicationClient[] matches, string clientId, int? selectedCatalogId = null)
+        => matches.Length == 0 || matches.Any(client =>
+            SameClient(client.ClientId, clientId) && (client.IsActive || client.Id == selectedCatalogId));
+
+    private static bool SameClient(string clientId, string? otherId)
+        => string.Equals(clientId, otherId, StringComparison.OrdinalIgnoreCase);
+
+    private static LoginResult BuildAccessDenied(LoginRequestDto dto, bool automaticTargetSuspended = false)
+        => automaticTargetSuspended
+            ? BuildLoginRedirect("application_unavailable", "Aplicación no disponible", null, null)
+            : BuildLoginRedirect("access_denied", "No tiene permisos para acceder a esta aplicación.", dto.ReturnUrl, dto.ClientId);
+
+    private enum AccessDecision
+    {
+        Denied,
+        Suspended,
+        Allowed
+    }
+
+    private sealed record AppAccessTarget(
+        string? RequestedClientId,
+        string? RequestedUrl,
+        ApplicationClient? Client = null,
+        string? ReturnUrl = null,
+        string? EffectiveUrl = null);
 
     private static LoginResult BuildAdFailureRedirect(
         AdAuthenticationResult result,
@@ -443,8 +511,9 @@ public sealed class AuthFlowService : IAuthFlowService
 
         var roles = (IReadOnlyCollection<string>)await _userManagement.GetRolesAsync(user);
 
-        var client = await _clientService.GetAsync(clientId);
-        if (client is null)
+        var catalog = await ReadAccessCatalogAsync(ct);
+        var client = catalog?.FirstOrDefault(candidate => SameClient(candidate.ClientId, clientId));
+        if (client is not { IsActive: true })
             return null;
 
         var allRoutes = await _routingService.ResolveAllForUserAsync(userId, ct);
@@ -459,18 +528,19 @@ public sealed class AuthFlowService : IAuthFlowService
         if (string.IsNullOrWhiteSpace(returnUrl) || !_clientService.IsReturnUrlAllowed(client, returnUrl))
             return null;
 
-        var allAvailableAppIds = allRoutes.Select(r => r.ClientId).ToList();
-
         var rawPermissions = await _permissionService.GetAsync(user.UserName!, clientId: client.Id, roleNamesOverride: roles);
         var apps = new List<string> { clientId };
         var claimsModel = _permissionsAssembler.BuildClaims(user, roles, rawPermissions, apps);
         var activeAppId = GetActiveAppId(claimsModel, clientId);
-        await SignInAsync(user, claimsModel, null, allAvailableAppIds);
+        var effectiveUrl = _clientService.ResolveReturnUrlForCurrentEnvironment(client, returnUrl, activeAppId);
+        var target = new AppAccessTarget(clientId, null, client, returnUrl, effectiveUrl);
+        if (await SignInAsync(user, claimsModel, null, allRoutes, target, ct) != AccessDecision.Allowed)
+        {
+            return null;
+        }
 
-        returnUrl = _clientService.ResolveReturnUrlForCurrentEnvironment(client, returnUrl, activeAppId);
-
-        _logger.LogInformation("SelectApp: usuario '{UserId}' seleccionó '{ClientId}' → '{ReturnUrl}'.", userId, clientId, returnUrl);
-        return returnUrl;
+        _logger.LogInformation("SelectApp: usuario '{UserId}' seleccionó '{ClientId}' → '{ReturnUrl}'.", userId, clientId, effectiveUrl);
+        return effectiveUrl;
     }
 
     private static string GetActiveAppId(AuthClaimsModel claimsModel, string fallbackClientId)
@@ -479,7 +549,8 @@ public sealed class AuthFlowService : IAuthFlowService
             ?? fallbackClientId;
     }
 
-    private async Task PartialSignInAsync(ApplicationUser user, string? employeeId = null)
+    private async Task<IReadOnlyList<AppPickerOption>?> PartialSignInAsync(
+        ApplicationUser user, string? employeeId, IReadOnlyList<(string ClientId, string ReturnUrl)> routes, AppAccessTarget target)
     {
         var httpContext = _httpContextAccessor.HttpContext
             ?? throw new InvalidOperationException("HttpContext no disponible para iniciar sesión.");
@@ -491,18 +562,31 @@ public sealed class AuthFlowService : IAuthFlowService
             IdentityConstants.ApplicationScheme,
             baseIdentity?.NameClaimType ?? ClaimTypes.Name,
             baseIdentity?.RoleClaimType ?? ClaimTypes.Role);
+        RemoveClaimsOfType(identity, "available_app");
 
         if (!string.IsNullOrWhiteSpace(employeeId))
         {
             identity.AddClaim(new Claim("employee_id", employeeId));
         }
 
+        var catalog = await ReadAccessCatalogAsync();
+        if (catalog is null || CheckAccess(catalog, target) != AccessDecision.Allowed)
+        {
+            return null;
+        }
+
+        var availableApps = GetAvailableRoutes(routes, catalog)
+            .Select(route => new AppPickerOption(route.ClientId, route.ReturnUrl, route.ClientId, "apps"))
+            .ToList();
         var principal = new ClaimsPrincipal(identity);
         var authProps = new AuthenticationProperties { IsPersistent = false, AllowRefresh = true };
         await _authenticationService.SignInAsync(httpContext, IdentityConstants.ApplicationScheme, principal, authProps);
+        return availableApps;
     }
 
-    private async Task SignInAsync(ApplicationUser user, AuthClaimsModel claimsModel, string? employeeId = null, IReadOnlyList<string>? allAvailableApps = null)
+    private async Task<AccessDecision> SignInAsync(
+        ApplicationUser user, AuthClaimsModel claimsModel, string? employeeId,
+        IReadOnlyList<(string ClientId, string ReturnUrl)> routes, AppAccessTarget target, CancellationToken ct = default)
     {
         var httpContext = _httpContextAccessor.HttpContext;
         if (httpContext is null)
@@ -574,9 +658,20 @@ public sealed class AuthFlowService : IAuthFlowService
             claims.Add(new Claim("employee_id", employeeId));
         }
 
-        // Emit available_app claims so client apps can build the app switcher
-        var appsToPublish = allAvailableApps ?? claimsModel.Apps;
-        foreach (var availableApp in appsToPublish.Distinct(StringComparer.OrdinalIgnoreCase))
+        // Check fresh state after building the principal and immediately before publishing it.
+        var catalog = await ReadAccessCatalogAsync(ct);
+        if (catalog is null)
+        {
+            return AccessDecision.Denied;
+        }
+
+        var accessDecision = CheckAccess(catalog, target);
+        if (accessDecision != AccessDecision.Allowed)
+        {
+            return accessDecision;
+        }
+
+        foreach (var availableApp in GetAvailableRoutes(routes, catalog).Select(route => route.ClientId).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             claims.Add(new Claim("available_app", availableApp));
         }
@@ -590,6 +685,16 @@ public sealed class AuthFlowService : IAuthFlowService
         };
 
         await _authenticationService.SignInAsync(httpContext, IdentityConstants.ApplicationScheme, principal, authProps);
+        return AccessDecision.Allowed;
+    }
+
+    private static IEnumerable<(string ClientId, string ReturnUrl)> GetAvailableRoutes(
+        IReadOnlyList<(string ClientId, string ReturnUrl)> routes, IReadOnlyList<ApplicationClient> catalog)
+    {
+        var activeIds = catalog.Where(client => client.IsActive)
+            .Select(client => client.ClientId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return routes.Where(route => activeIds.Contains(route.ClientId));
     }
 
     private static void RemoveClaimsOfType(ClaimsIdentity identity, string claimType)

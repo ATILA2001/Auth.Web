@@ -42,12 +42,14 @@ public class ClientService : IClientService
     }
 
     public bool IsReturnUrlAllowed(ApplicationClient client, string returnUrl)
-    {
-        if (IsLocalAuthWebRequest() && IsLocalhostUrl(returnUrl))
-        {
-            return true;
-        }
+        => (IsLocalAuthWebRequest() && IsLocalhostUrl(returnUrl)) || MatchesAllowedReturnUrl(client, returnUrl);
 
+    public bool MatchesReturnUrl(ApplicationClient client, string returnUrl)
+        => MatchesAllowedReturnUrl(client, returnUrl)
+            || (IsLocalAuthWebRequest() && IsSameOrigin(GetConfiguredDevelopmentRedirect(client.ClientId), returnUrl));
+
+    private static bool MatchesAllowedReturnUrl(ApplicationClient client, string returnUrl)
+    {
         if (string.IsNullOrWhiteSpace(client.AllowedReturnUrlsJson))
         {
             return false;

@@ -21,6 +21,7 @@ public partial class Clients : ComponentBase
     private readonly Dictionary<ApplicationClientAdminDto, string?> _landingPageBuffer = new();
     private readonly List<ApplicationClientAdminDto> _clientsToInsert = new();
     private readonly List<ApplicationClientAdminDto> _clientsToUpdate = new();
+    private readonly Dictionary<int, int> _activityCheckboxVersions = new();
     private int _tempId = -1;
 
     private List<ApplicationClientAdminDto> clients => _vm.Clients;
@@ -78,6 +79,7 @@ public partial class Clients : ComponentBase
             _landingPageBuffer.Clear();
             _clientsToInsert.Clear();
             _clientsToUpdate.Clear();
+            _activityCheckboxVersions.Clear();
             
             if (reloadGrid && grid is not null)
             {
@@ -355,6 +357,27 @@ public partial class Clients : ComponentBase
         }
     }
 
+    private async Task SetActiveAsync(ApplicationClientAdminDto client, bool isActive)
+    {
+        // Radzen updates its input value before invoking the callback.
+        // Recreate this checkbox from the confirmed model, including on failure.
+        _activityCheckboxVersions[client.Id] = _activityCheckboxVersions.GetValueOrDefault(client.Id) + 1;
+        if (client.Id <= 0 || IsLoading || IsSaving)
+        {
+            return;
+        }
+
+        IsSaving = true;
+        try
+        {
+            NotifyUser(await _vm.SetActiveAsync(client, isActive));
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
     private async Task DeleteClient(int id)
     {
         if (IsSaving)
@@ -363,7 +386,7 @@ public partial class Clients : ComponentBase
         }
 
         var confirm = await DialogService.Confirm("Eliminar el cliente?", "Confirmar", new ConfirmOptions { OkButtonText = "Eliminar", CancelButtonText = "Cancelar", Icon = "warning" });
-        if (confirm != true)
+        if (confirm != true || IsSaving)
         {
             return;
         }

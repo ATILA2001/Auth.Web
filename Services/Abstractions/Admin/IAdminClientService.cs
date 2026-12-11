@@ -9,4 +9,5 @@ public interface IAdminClientService
     Task<int> CreateClientAsync(string clientId, string description, string? icon, IEnumerable<string> allowedUrls, string? defaultLandingPage, CancellationToken cancellationToken = default);
     Task UpdateClientAsync(int id, string clientId, string description, string? icon, IEnumerable<string> allowedUrls, string? defaultLandingPage, CancellationToken cancellationToken = default);
     Task DeleteClientAsync(int id, CancellationToken cancellationToken = default);
+    Task SetActiveAsync(int id, bool isActive, CancellationToken cancellationToken = default);
 }

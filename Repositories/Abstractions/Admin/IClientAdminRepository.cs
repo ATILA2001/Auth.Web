@@ -9,4 +9,5 @@ public interface IClientAdminRepository
     Task<int> CreateClientAsync(string clientId, string description, string? icon, IEnumerable<string> allowedUrls, string? defaultLandingPage, CancellationToken ct = default);
     Task UpdateClientAsync(int id, string clientId, string description, string? icon, IEnumerable<string> allowedUrls, string? defaultLandingPage, CancellationToken ct = default);
     Task DeleteClientAsync(int id, CancellationToken ct = default);
+    Task SetActiveAsync(int id, bool isActive, CancellationToken ct = default);
 }

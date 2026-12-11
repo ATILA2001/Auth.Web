@@ -14,6 +14,77 @@ namespace Auth.Web.Tests;
 
 public class ConnectControllerTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Select_Endpoints_Redirect_Locally_When_Target_Is_Denied(bool useGet)
+    {
+        var authFlow = new Mock<IAuthFlowService>();
+        authFlow.Setup(x => x.SelectAppAsync("A", It.IsAny<CancellationToken>())).ReturnsAsync((string?)null);
+        var context = new DefaultHttpContext();
+        var antiforgery = new Mock<IAntiforgery>();
+        antiforgery.Setup(service => service.ValidateRequestAsync(context)).Returns(Task.CompletedTask);
+        var controller = CreateController(authFlow.Object, antiforgery.Object, context);
+
+        var result = useGet ? await controller.SwitchApp("A") : await controller.SelectApp("A");
+
+        Assert.Equal("/Account/SelectApp?error=access_denied", Assert.IsType<RedirectResult>(result).Url);
+        antiforgery.Verify(service => service.ValidateRequestAsync(context), useGet ? Times.Never() : Times.Once());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Login_Endpoints_Reject_Invalid_Antiforgery_Before_Authenticating(bool portal)
+    {
+        var authFlow = new Mock<IAuthFlowService>();
+        var context = new DefaultHttpContext();
+        var antiforgery = new Mock<IAntiforgery>();
+        antiforgery.Setup(service => service.ValidateRequestAsync(context))
+            .ThrowsAsync(new AntiforgeryValidationException("Invalid token"));
+        var controller = CreateController(authFlow.Object, antiforgery.Object, context);
+        var request = new LoginRequestDto { UserNameOrEmail = "user@corp", Password = "pwd" };
+
+        var result = portal ? await controller.PortalLogin(request) : await controller.Login(request);
+
+        Assert.IsType<BadRequestResult>(result);
+        authFlow.Verify(x => x.LoginAsync(It.IsAny<LoginRequestDto>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Login_Endpoints_Keep_Automatic_Destination_Error_Local(bool portal)
+    {
+        const string error = "/Account/Login?errorCode=application_unavailable&error=Aplicaci%C3%B3n%20no%20disponible";
+        var authFlow = new Mock<IAuthFlowService>();
+        authFlow.Setup(x => x.LoginAsync(It.IsAny<LoginRequestDto>())).ReturnsAsync(new LoginResult { RedirectUrl = error });
+        var context = new DefaultHttpContext();
+        var antiforgery = new Mock<IAntiforgery>();
+        antiforgery.Setup(service => service.ValidateRequestAsync(context)).Returns(Task.CompletedTask);
+        var controller = CreateController(authFlow.Object, antiforgery.Object, context);
+        var request = new LoginRequestDto { UserNameOrEmail = "user@corp", Password = "pwd" };
+
+        var result = portal ? await controller.PortalLogin(request) : await controller.Login(request);
+
+        Assert.Equal(error, Assert.IsType<RedirectResult>(result).Url);
+        antiforgery.Verify(service => service.ValidateRequestAsync(context), Times.Once);
+    }
+
+    [Fact]
+    public async Task SelectApp_Post_Rejects_Invalid_Antiforgery_Before_Checking_Target()
+    {
+        var authFlow = new Mock<IAuthFlowService>();
+        var context = new DefaultHttpContext();
+        var antiforgery = new Mock<IAntiforgery>();
+        antiforgery.Setup(service => service.ValidateRequestAsync(context))
+            .ThrowsAsync(new AntiforgeryValidationException("Invalid token"));
+        var controller = CreateController(authFlow.Object, antiforgery.Object, context);
+
+        Assert.IsType<BadRequestResult>(await controller.SelectApp("A"));
+        authFlow.Verify(x => x.SelectAppAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private static ConnectController CreateController(
         IAuthFlowService authFlow,
         IAntiforgery? antiforgery = null,

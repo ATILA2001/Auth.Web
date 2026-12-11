@@ -16,6 +16,7 @@ public partial class AdminLayout : LayoutComponentBase, IDisposable
 
     private List<ApplicationClientAdminDto> clients = new();
     private bool _appSwitcherOpen;
+    private bool _loadingApps;
     private string? CurrentUserName = string.Empty;
     private string? _antiforgeryFieldName;
     private string? _antiforgeryToken;
@@ -57,8 +58,6 @@ public partial class AdminLayout : LayoutComponentBase, IDisposable
             var authState = await AuthStateProvider.GetAuthenticationStateAsync();
             var user = await UserManager.GetUserAsync(authState.User);
             CurrentUserName = GetDisplayName(user);
-
-            clients = (await AdminClientService.GetClientsAsync()).ToList();
         }
         catch (Exception ex)
         {
@@ -121,7 +120,34 @@ public partial class AdminLayout : LayoutComponentBase, IDisposable
         _canSubmitLogout = !string.IsNullOrEmpty(_antiforgeryFieldName) && !string.IsNullOrEmpty(_antiforgeryToken);
     }
 
-    private void ToggleAppSwitcher() => _appSwitcherOpen = !_appSwitcherOpen;
+    private async Task ToggleAppSwitcher()
+    {
+        if (_appSwitcherOpen)
+        {
+            _appSwitcherOpen = false;
+            return;
+        }
+
+        if (_loadingApps)
+        {
+            return;
+        }
+
+        _loadingApps = true;
+        try
+        {
+            clients = (await AdminClientService.GetClientsAsync()).Where(client => client.IsActive).ToList();
+            _appSwitcherOpen = true;
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "No se pudieron cargar las aplicaciones.", ex.Message);
+        }
+        finally
+        {
+            _loadingApps = false;
+        }
+    }
 
     private static string GetDisplayName(ApplicationUser? user)
     {

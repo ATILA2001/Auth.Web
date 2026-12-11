@@ -39,12 +39,16 @@ public sealed class ClientAdminService : IAdminClientService
     public Task DeleteClientAsync(int id, CancellationToken cancellationToken = default)
         => _repository.DeleteClientAsync(id, cancellationToken);
 
+    public Task SetActiveAsync(int id, bool isActive, CancellationToken cancellationToken = default)
+        => _repository.SetActiveAsync(id, isActive, cancellationToken);
+
     private static ApplicationClientAdminDto MapToDto(ApplicationClient client)
         => new()
         {
             Id = client.Id,
             ClientId = client.ClientId,
             Description = client.Description,
+            IsActive = client.IsActive,
             Icon = client.Icon,
             AllowedReturnUrls = DeserializeAllowedUrls(client.AllowedReturnUrlsJson),
             DefaultLandingPage = client.DefaultLandingPage
