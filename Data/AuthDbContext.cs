@@ -42,6 +42,11 @@ public class AuthDbContext(DbContextOptions<AuthDbContext> options)
             .Property(x => x.IsActive)
             .HasDefaultValue(false);
 
+        builder.Entity<ApplicationClient>()
+            .Property(x => x.IsActive)
+            .HasDefaultValue(true)
+            .HasSentinel(true);
+
         builder.Entity<RolePagePermission>()
             .HasIndex(x => new { x.RoleId, x.PageId, x.ActionPermissionId })
             .IsUnique();

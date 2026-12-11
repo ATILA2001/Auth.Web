@@ -17,7 +17,7 @@ namespace Auth.Web.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.10")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -58,15 +58,20 @@ namespace Auth.Web.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("DefaultLandingPage")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("DefaultLandingPage")
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<string>("Icon")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.HasKey("Id");
 
@@ -318,6 +323,21 @@ namespace Auth.Web.Data.Migrations
                     b.ToTable("RolePagePermissions");
                 });
 
+            modelBuilder.Entity("Auth.Web.Data.Entities.UserApplication", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("ClientId")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "ClientId");
+
+                    b.HasIndex("ClientId");
+
+                    b.ToTable("UserApplications");
+                });
+
             modelBuilder.Entity("Auth.Web.Data.Entities.UserArea", b =>
                 {
                     b.Property<int>("Id")
@@ -341,21 +361,6 @@ namespace Auth.Web.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("UserAreas");
-                });
-
-            modelBuilder.Entity("Auth.Web.Data.Entities.UserApplication", b =>
-                {
-                    b.Property<string>("UserId")
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<int>("ClientId")
-                        .HasColumnType("int");
-
-                    b.HasKey("UserId", "ClientId");
-
-                    b.HasIndex("ClientId");
-
-                    b.ToTable("UserApplications");
                 });
 
             modelBuilder.Entity("Auth.Web.Data.Entities.UserPageOverride", b =>
@@ -612,17 +617,6 @@ namespace Auth.Web.Data.Migrations
                     b.Navigation("Page");
                 });
 
-            modelBuilder.Entity("Auth.Web.Data.Entities.UserArea", b =>
-                {
-                    b.HasOne("Auth.Web.Data.Entities.Area", "Area")
-                        .WithMany("UserAreas")
-                        .HasForeignKey("AreaId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Area");
-                });
-
             modelBuilder.Entity("Auth.Web.Data.Entities.UserApplication", b =>
                 {
                     b.HasOne("Auth.Web.Data.Entities.ApplicationClient", "Client")
@@ -640,6 +634,17 @@ namespace Auth.Web.Data.Migrations
                     b.Navigation("Client");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Auth.Web.Data.Entities.UserArea", b =>
+                {
+                    b.HasOne("Auth.Web.Data.Entities.Area", "Area")
+                        .WithMany("UserAreas")
+                        .HasForeignKey("AreaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Area");
                 });
 
             modelBuilder.Entity("Auth.Web.Data.Entities.UserPageOverride", b =>

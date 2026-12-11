@@ -8,6 +8,8 @@ public class ApplicationClient
 
     public string Description { get; set; } = string.Empty;
 
+    public bool IsActive { get; set; } = true;
+
     public string? Icon { get; set; }
 
     // Reserved for a future JWT/OIDC integration. It is not configured by this application today.
