@@ -5,8 +5,14 @@
             "name": "Auth.Web (Windows)",
             "type": "coreclr",
             "request": "launch",
-            "preLaunchTask": "build-auth",
-            "program": "${workspaceFolder}/artifacts/bin/Auth.Web/debug/Auth.Web.dll",
+            "program": "dotnet",
+            "args": [
+                "watch",
+                "run",
+                "--project",
+                "${workspaceFolder}/Auth.Web.csproj",
+                "--no-launch-profile"
+            ],
             "cwd": "${workspaceFolder}",
             "stopAtEntry": false,
             "serverReadyAction": {
@@ -23,8 +29,14 @@
             "name": "Auth.Web (Linux)",
             "type": "coreclr",
             "request": "launch",
-            "preLaunchTask": "build-auth",
-            "program": "${workspaceFolder}/artifacts/bin/Auth.Web/debug/Auth.Web.dll",
+            "program": "dotnet",
+            "args": [
+                "watch",
+                "run",
+                "--project",
+                "${workspaceFolder}/Auth.Web.csproj",
+                "--no-launch-profile"
+            ],
             "cwd": "${workspaceFolder}",
             "stopAtEntry": false,
             "terminateChildProcesses": true,
