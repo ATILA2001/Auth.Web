@@ -1,3 +1,4 @@
+using Auth.Web.Application.Admin;
 using Auth.Web.Data;
 using Auth.Web.Data.Entities;
 using Auth.Web.Repositories.Abstractions.Admin;
@@ -8,10 +9,14 @@ namespace Auth.Web.Repositories.Implementations.Admin;
 public sealed class UserPageOverrideAdminRepository : IUserPageOverrideAdminRepository
 {
     private readonly IDbContextFactory<AuthDbContext> _dbFactory;
+    private readonly ILogger<UserPageOverrideAdminRepository> _logger;
 
-    public UserPageOverrideAdminRepository(IDbContextFactory<AuthDbContext> dbFactory)
+    public UserPageOverrideAdminRepository(
+        IDbContextFactory<AuthDbContext> dbFactory,
+        ILogger<UserPageOverrideAdminRepository> logger)
     {
         _dbFactory = dbFactory;
+        _logger = logger;
     }
 
     public async Task<IReadOnlyCollection<UserPageOverride>> GetByUserIdAsync(string userId, CancellationToken ct = default)
@@ -37,27 +42,61 @@ public sealed class UserPageOverrideAdminRepository : IUserPageOverrideAdminRepo
             .FirstOrDefaultAsync(o => o.Id == id, ct);
     }
 
-    public async Task<UserPageOverride?> FindAsync(string userId, int? pageId, int? actionPermissionId, CancellationToken ct = default)
+    public async Task<UserPageOverrideCreateOutcome> CreateBatchAsync(string userId, int pageId, IReadOnlyCollection<int> actionPermissionIds, bool isAllowed, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        return await db.UserPageOverrides
-            .AsNoTracking()
-            .FirstOrDefaultAsync(o => o.UserId == userId && o.PageId == pageId && o.ActionPermissionId == actionPermissionId, ct);
-    }
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-    public async Task<int> CreateAsync(string userId, int? pageId, int? actionPermissionId, bool isAllowed, CancellationToken ct = default)
-    {
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        var entity = new UserPageOverride
+        // The increment serializes batches for this user, even when no override exists yet.
+        var updated = await db.Users.Where(user => user.Id == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(user => user.PermissionVersion, user => user.PermissionVersion + 1), ct);
+        if (updated != 1)
+            throw new InvalidOperationException("El usuario ya no existe.");
+
+        await ValidateCatalogAsync(db, pageId, actionPermissionIds, ct);
+
+        var existing = db.UserPageOverrides.Where(o => o.UserId == userId && o.PageId == pageId);
+        var hasConflict = actionPermissionIds.Count == 0
+            ? await existing.AnyAsync(o => o.ActionPermissionId == null, ct)
+            : await existing.AnyAsync(o => o.ActionPermissionId.HasValue && actionPermissionIds.Contains(o.ActionPermissionId.Value), ct);
+        if (hasConflict)
+            throw new InvalidOperationException("Ya existe un override para este usuario, página y acción.");
+
+        IEnumerable<int?> actions = actionPermissionIds.Count == 0 ? [null] : actionPermissionIds.Select(id => (int?)id);
+        db.UserPageOverrides.AddRange(actions.Select(actionId => new UserPageOverride
         {
             UserId = userId,
             PageId = pageId,
-            ActionPermissionId = actionPermissionId,
+            ActionPermissionId = actionId,
             IsAllowed = isAllowed
-        };
-        db.UserPageOverrides.Add(entity);
+        }));
+
         await db.SaveChangesAsync(ct);
-        return entity.Id;
+
+        try
+        {
+            await transaction.CommitAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not confirm the user override batch commit.");
+            return UserPageOverrideCreateOutcome.CommitUnknown;
+        }
+
+        return UserPageOverrideCreateOutcome.Committed;
+    }
+
+    private static async Task ValidateCatalogAsync(AuthDbContext db, int pageId, IReadOnlyCollection<int> actionPermissionIds, CancellationToken ct)
+    {
+        if (!await db.Pages.AnyAsync(page => page.Id == pageId, ct))
+            throw new InvalidOperationException("La página seleccionada ya no existe.");
+
+        if (actionPermissionIds.Count == 0)
+            return;
+
+        var existingActions = await db.ActionPermissions.CountAsync(action => actionPermissionIds.Contains(action.Id), ct);
+        if (existingActions != actionPermissionIds.Count)
+            throw new InvalidOperationException("Una o más acciones seleccionadas ya no existen.");
     }
 
     public async Task DeleteAsync(int id, CancellationToken ct = default)

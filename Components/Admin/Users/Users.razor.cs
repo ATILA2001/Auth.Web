@@ -174,7 +174,7 @@ public partial class Users : ComponentBase
             CloseDialogOnEsc = true
         };
 
-        await DialogService.OpenAsync<UserOverridesPanel>($"Overrides de permisos — {_selectedUserName}", parameters, options);
+        await DialogService.OpenAsync<UserOverridesPanel>($"Permisos avanzados — {_selectedUserName}", parameters, options);
         _selectedUserId = string.Empty;
         _selectedUserName = string.Empty;
     }

@@ -1,12 +1,10 @@
 @using Auth.Web.Application.Admin.Dtos
-@using Auth.Web.Services.Abstractions.Admin
 @namespace Auth.Web.Components.Admin.Users
 
 <RadzenCard Class="rz-mx-4 rz-my-2 rz-p-3 rz-shadow-2">
     <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween" Class="rz-mb-2">
-        <RadzenText TextStyle="TextStyle.Subtitle2">Overrides de permisos — @UserName</RadzenText>
         <RadzenButton Icon="add_circle" ButtonStyle="ButtonStyle.Success" ButtonSize="ButtonSize.Small"
-                      Text="Agregar override" Click="@BeginAdd" Disabled="@(_isAdding || _isSaving || _isLoading)" />
+                      Text="Agregar regla" Click="@BeginAdd" Disabled="@(_isAdding || _isSaving || _isLoading || !_catalogLoaded)" />
     </RadzenStack>
 
     @if (_isLoading)
@@ -23,16 +21,18 @@
                     <RadzenDropDown TValue="int?" Data="@_allPages" TextProperty="Name" ValueProperty="Id"
                                     Placeholder="Sin asignar" @bind-Value="_newPageId" AllowClear="true"
                                     AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
-                                    Style="min-width:200px" />
+                                    Disabled="@_isSaving" Style="min-width:200px" />
                 </RadzenStack>
                 <RadzenStack Gap="0.25rem">
-                    <RadzenLabel Text="Acción" />
-                    <RadzenDropDown TValue="int?" Data="@_allActions" TextProperty="Name" ValueProperty="Id"
-                                    Placeholder="Sin asignar" @bind-Value="_newActionId" AllowClear="true" Style="min-width:160px" />
+                    <RadzenLabel Text="Acciones" />
+                    <RadzenDropDown TValue="IEnumerable<int>" Data="@_allActions" TextProperty="Text" ValueProperty="Id"
+                                    Multiple="true" Value="@_newActionIds" ValueChanged="@(ids => _newActionIds = ids?.ToArray() ?? [])"
+                                    Placeholder="Sin asignar" AllowClear="true" Disabled="@_isSaving" Style="min-width:160px" />
                 </RadzenStack>
                 <RadzenStack Gap="0.25rem">
                     <RadzenLabel Text="Tipo" />
-                    <RadzenDropDown TValue="bool" Data="@_typeOptions" TextProperty="Text" ValueProperty="Value" @bind-Value="_newIsAllowed" Style="min-width:120px" />
+                    <RadzenDropDown TValue="bool" Data="@_typeOptions" TextProperty="Text" ValueProperty="Value" @bind-Value="_newIsAllowed"
+                                    Disabled="@_isSaving" Style="min-width:120px" />
                 </RadzenStack>
                 <RadzenButton Icon="save" ButtonStyle="ButtonStyle.Success" ButtonSize="ButtonSize.Small"
                               Text="Guardar" Click="@SaveAdd" Disabled="@_isSaving" />
@@ -45,12 +45,12 @@
     <RadzenDataGrid TItem="UserPageOverrideAdminDto" Data="@_overrides"
                     AllowPaging="false" AllowSorting="false" AllowFiltering="false"
                     GridLines="DataGridGridLines.Horizontal"
-                    EmptyText="Sin overrides configurados.">
+                    EmptyText="Sin reglas configuradas.">
         <Columns>
             <RadzenDataGridColumn TItem="UserPageOverrideAdminDto" Property="PageName" Title="Página" />
             <RadzenDataGridColumn TItem="UserPageOverrideAdminDto" Property="PageUrl" Title="URL" />
             <RadzenDataGridColumn TItem="UserPageOverrideAdminDto" Property="ActionName" Title="Acción" />
-            <RadzenDataGridColumn TItem="UserPageOverrideAdminDto" Property="IsAllowed" Title="Tipo" Width="90px" TextAlign="TextAlign.Center">
+            <RadzenDataGridColumn TItem="UserPageOverrideAdminDto" Property="IsAllowed" Title="Tipo" Width="100px" TextAlign="TextAlign.Center">
                 <Template Context="o">
                     @if (o.IsAllowed)
                     {
@@ -62,139 +62,13 @@
                     }
                 </Template>
             </RadzenDataGridColumn>
-            <RadzenDataGridColumn TItem="UserPageOverrideAdminDto" Context="o" Filterable="false" Title="" Width="60px" TextAlign="TextAlign.Center">
+            <RadzenDataGridColumn TItem="UserPageOverrideAdminDto" Context="o" Filterable="false" Title="Acciones" Width="80px" TextAlign="TextAlign.Center">
                 <Template Context="o">
                     <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" ButtonSize="ButtonSize.Small"
-                                  Title="Eliminar override" AriaLabel="Eliminar override"
+                                  Title="Eliminar regla" AriaLabel="Eliminar regla"
                                   Click="@(args => DeleteOverride(o.Id))" Disabled="@_isSaving" />
                 </Template>
             </RadzenDataGridColumn>
         </Columns>
     </RadzenDataGrid>
 </RadzenCard>
-
-@code {
-    [Parameter] public string UserId { get; set; } = string.Empty;
-    [Parameter] public string UserName { get; set; } = string.Empty;
-    [Parameter] public IAdminUserPageOverrideService OverrideService { get; set; } = null!;
-    [Parameter] public IAdminPageService PageService { get; set; } = null!;
-    [Parameter] public IAdminActionPermissionService ActionService { get; set; } = null!;
-    [Parameter] public NotificationService NotificationService { get; set; } = null!;
-    [Parameter] public DialogService DialogService { get; set; } = null!;
-
-    private bool _isLoading;
-    private bool _isAdding;
-    private bool _isSaving;
-
-    private List<UserPageOverrideAdminDto> _overrides = new();
-    private List<PageAdminDto> _allPages = new();
-    private List<ActionPermissionAdminDto> _allActions = new();
-    private List<OverrideTypeOption> _typeOptions = new()
-    {
-        new("Permitir", true),
-        new("Denegar", false)
-    };
-
-    private int? _newPageId;
-    private int? _newActionId;
-    private bool _newIsAllowed = true;
-
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadDataAsync();
-    }
-
-    private async Task LoadDataAsync()
-    {
-        _isLoading = true;
-        try
-        {
-            _allPages = (await PageService.GetPagesAsync()).ToList();
-            _allActions = (await ActionService.GetActionsAsync()).ToList();
-            _overrides = (await OverrideService.GetOverridesByUserAsync(UserId)).ToList();
-        }
-        catch (Exception ex)
-        {
-            NotificationService.Notify(NotificationSeverity.Error, "Error", ex.Message);
-        }
-        finally
-        {
-            _isLoading = false;
-        }
-    }
-
-    private void BeginAdd()
-    {
-        _isAdding = true;
-        _newPageId = null;
-        _newActionId = null;
-        _newIsAllowed = true;
-    }
-
-    private void CancelAdd()
-    {
-        _isAdding = false;
-    }
-
-    private async Task SaveAdd()
-    {
-        if (_newPageId is null)
-        {
-            NotificationService.Notify(NotificationSeverity.Warning, "Validación", "Debe seleccionar página.");
-            return;
-        }
-
-        if (_newIsAllowed && _newActionId is null)
-        {
-            NotificationService.Notify(NotificationSeverity.Warning, "Validación", "Para permitir debe seleccionar una acción.");
-            return;
-        }
-
-        _isSaving = true;
-        try
-        {
-            await OverrideService.CreateOverrideAsync(UserId, _newPageId, _newActionId, _newIsAllowed);
-            await LoadDataAsync();
-            _isAdding = false;
-            NotificationService.Notify(NotificationSeverity.Success, "Éxito", "Override creado.");
-        }
-        catch (Exception ex)
-        {
-            NotificationService.Notify(NotificationSeverity.Error, "Error", ex.Message);
-        }
-        finally
-        {
-            _isSaving = false;
-        }
-    }
-
-    private async Task DeleteOverride(int id)
-    {
-        var confirm = await DialogService.Confirm("Eliminar override?", "Confirmar", new ConfirmOptions { OkButtonText = "Eliminar", CancelButtonText = "Cancelar" });
-        if (confirm != true)
-        {
-            return;
-        }
-
-        _isSaving = true;
-        try
-        {
-            await OverrideService.DeleteOverrideAsync(id);
-            await LoadDataAsync();
-            NotificationService.Notify(NotificationSeverity.Success, "Éxito", "Override eliminado.");
-        }
-        catch (Exception ex)
-        {
-            NotificationService.Notify(NotificationSeverity.Error, "Error", ex.Message);
-        }
-        finally
-        {
-            _isSaving = false;
-        }
-    }
-
-    private static string TranslateOverrideType(bool isAllowed)
-        => isAllowed ? "Permitir" : "Denegar";
-
-    private sealed record OverrideTypeOption(string Text, bool Value);
-}

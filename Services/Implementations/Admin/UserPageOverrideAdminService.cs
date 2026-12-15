@@ -1,4 +1,5 @@
-﻿using Auth.Web.Application.Admin.Dtos;
+﻿using Auth.Web.Application.Admin;
+using Auth.Web.Application.Admin.Dtos;
 using Auth.Web.Data.Entities;
 using Auth.Web.Repositories.Abstractions.Admin;
 using Auth.Web.Services.Abstractions.Admin;
@@ -29,22 +30,19 @@ public sealed class UserPageOverrideAdminService : IAdminUserPageOverrideService
         return entities.Select(Map).ToArray();
     }
 
-    public async Task<int> CreateOverrideAsync(string userId, int? pageId, int? actionPermissionId, bool isAllowed, CancellationToken ct = default)
+    public async Task<UserPageOverrideCreateOutcome> CreateOverridesAsync(string userId, int? pageId, IReadOnlyCollection<int> actionPermissionIds, bool isAllowed, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(userId))
             throw new ArgumentException("UserId is required.", nameof(userId));
 
-        // Enforce DB check constraint: allowed overrides require ActionPermissionId.
-        if (isAllowed && actionPermissionId is null)
-            throw new ArgumentException("Allowed override requires an ActionPermissionId.", nameof(actionPermissionId));
+        if (pageId is null)
+            throw new ArgumentException("Debe seleccionar página.", nameof(pageId));
 
-        var existing = await _repository.FindAsync(userId, pageId, actionPermissionId, ct);
-        if (existing is not null)
-            throw new InvalidOperationException("Ya existe un override identico para este usuario.");
+        ArgumentNullException.ThrowIfNull(actionPermissionIds);
+        if (isAllowed && actionPermissionIds.Count == 0)
+            throw new ArgumentException("Para permitir debe seleccionar al menos una acción.", nameof(actionPermissionIds));
 
-        var id = await _repository.CreateAsync(userId, pageId, actionPermissionId, isAllowed, ct);
-        await _auditService.IncrementUserPermissionVersionAsync(userId, ct);
-        return id;
+        return await _repository.CreateBatchAsync(userId, pageId.Value, actionPermissionIds.Distinct().ToArray(), isAllowed, ct);
     }
 
     public async Task DeleteOverrideAsync(int id, CancellationToken ct = default)

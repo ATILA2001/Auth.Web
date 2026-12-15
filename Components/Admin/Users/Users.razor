@@ -91,7 +91,7 @@
                     <RadzenDataGridColumn TItem="Application.Admin.Dtos.UserAdminDto" Context="u" Filterable="false" Title="Acciones" Width="148px" TextAlign="TextAlign.Center" Frozen="true" FrozenPosition="FrozenColumnPosition.Right">
                         <Template Context="u">
                             <RadzenButton Icon="edit" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Editar roles, áreas y aplicaciones" AriaLabel="Editar" Click="@(args => EditRow(u))" Disabled="@(IsLoading || IsSaving)" class="rz-mr-1" />
-                            <RadzenButton Icon="manage_accounts" ButtonStyle="ButtonStyle.Info" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Overrides" AriaLabel="Overrides" Click="@(args => OpenUserOverridesDialog(u))" Disabled="@(IsLoading || IsSaving)" class="rz-mr-1" />
+                            <RadzenButton Icon="manage_accounts" ButtonStyle="ButtonStyle.Info" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Permisos avanzados" AriaLabel="Permisos avanzados" Click="@(args => OpenUserOverridesDialog(u))" Disabled="@(IsLoading || IsSaving)" class="rz-mr-1" />
                             <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" ButtonSize="ButtonSize.Small" ButtonType="ButtonType.Button" Title="Eliminar" AriaLabel="Eliminar" Click="@(args => DeleteUser(u.Id))" @onclick:stopPropagation Disabled="@(IsLoading || IsSaving)" />
                         </Template>
                         <EditTemplate Context="u">

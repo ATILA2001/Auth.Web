@@ -14,6 +14,41 @@ namespace Auth.Web.Tests;
 
 public class PermissionServiceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetAsync_AppliesActionDenialAndGivesPageDenialPrecedence(bool denyPage)
+    {
+        using var db = CreateDb("override_denial_" + System.Guid.NewGuid());
+        var user = new ApplicationUser { Id = "target", UserName = "target@corp" };
+        var area = new Area { Name = "Area" };
+        var client = new ApplicationClient { ClientId = "app" };
+        var page = new Page { Name = "Page", Url = "/page", Client = client };
+        var read = new ActionPermission { Name = "read" };
+        var edit = new ActionPermission { Name = "edit" };
+        db.AddRange(user, area, client, page, read, edit);
+        await db.SaveChangesAsync();
+        db.AreaRoutes.Add(new AreaRoute { AreaId = area.Id, ClientId = client.Id, IsActive = true });
+        db.AreaPagePermissions.Add(new AreaPagePermission { AreaId = area.Id, PageId = page.Id, ActionPermissionId = read.Id });
+        db.UserPageOverrides.AddRange(
+            new UserPageOverride { UserId = user.Id, PageId = page.Id, ActionPermissionId = read.Id },
+            new UserPageOverride { UserId = user.Id, PageId = page.Id, ActionPermissionId = edit.Id, IsAllowed = true });
+        if (denyPage)
+            db.UserPageOverrides.Add(new UserPageOverride { UserId = user.Id, PageId = page.Id });
+        await db.SaveChangesAsync();
+
+        var manager = new Mock<UserManager<ApplicationUser>>(new Mock<IUserStore<ApplicationUser>>().Object, null!, null!, null!, null!, null!, null!, null!, null!);
+        manager.Setup(m => m.FindByNameAsync(user.UserName)).ReturnsAsync(user);
+        var service = new PermissionService(new PermissionRepository(db), manager.Object);
+
+        var result = await service.GetAsync(user.UserName, client.Id, ["Usuario"], [area.Id]);
+
+        if (denyPage)
+            Assert.Empty(result.Pages);
+        else
+            Assert.Equal(new[] { "edit" }, Assert.Single(result.Pages).Actions);
+    }
+
     private static AuthDbContext CreateDb(string name)
     {
         var opts = new DbContextOptionsBuilder<AuthDbContext>()
