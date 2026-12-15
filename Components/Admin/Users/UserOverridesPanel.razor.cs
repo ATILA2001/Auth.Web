@@ -44,6 +44,35 @@ public partial class UserOverridesPanel
     private int[] _newActionIds = [];
     private bool _newIsAllowed = true;
 
+    internal static Task OpenAsync(
+        UserAdminDto user,
+        DialogService dialogService,
+        IAdminUserPageOverrideService overrideService,
+        IAdminPageService pageService,
+        IAdminActionPermissionService actionService,
+        NotificationService notificationService)
+    {
+        var userName = string.IsNullOrWhiteSpace(user.FullName) ? user.UserName : user.FullName;
+        var parameters = new Dictionary<string, object?>
+        {
+            [nameof(UserId)] = user.Id,
+            [nameof(UserName)] = userName,
+            [nameof(OverrideService)] = overrideService,
+            [nameof(PageService)] = pageService,
+            [nameof(ActionService)] = actionService,
+            [nameof(NotificationService)] = notificationService,
+            [nameof(DialogService)] = dialogService
+        };
+        var options = new DialogOptions
+        {
+            Width = "80%",
+            Height = "80%",
+            CloseDialogOnEsc = true
+        };
+
+        return dialogService.OpenAsync<UserOverridesPanel>($"Permisos avanzados — {userName}", parameters, options);
+    }
+
     protected override async Task OnInitializedAsync()
     {
         await LoadDataAsync();

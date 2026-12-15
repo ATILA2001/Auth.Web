@@ -27,9 +27,6 @@ public partial class Users : ComponentBase
     private readonly Dictionary<UserAdminDto, List<string>> _clientsBuffer = new();
     private readonly Dictionary<UserAdminDto, bool> _activeBuffer = new();
 
-    private string _selectedUserId = string.Empty;
-    private string _selectedUserName = string.Empty;
-
     private List<RoleAdminDto> AllRoles => _vm.AllRoles;
     private List<AreaAdminDto> AllAreas => _vm.AllAreas;
 
@@ -151,33 +148,8 @@ public partial class Users : ComponentBase
         _activeBuffer[user] = value;
     }
 
-    private async Task OpenUserOverridesDialog(UserAdminDto user)
-    {
-        _selectedUserId = user.Id;
-        _selectedUserName = string.IsNullOrWhiteSpace(user.FullName) ? user.UserName : user.FullName;
-
-        var parameters = new Dictionary<string, object?>
-        {
-            ["UserId"] = _selectedUserId,
-            ["UserName"] = _selectedUserName,
-            ["OverrideService"] = OverrideService,
-            ["PageService"] = PageService,
-            ["ActionService"] = ActionService,
-            ["NotificationService"] = NotificationService,
-            ["DialogService"] = DialogService
-        };
-
-        var options = new DialogOptions
-        {
-            Width = "80%",
-            Height = "80%",
-            CloseDialogOnEsc = true
-        };
-
-        await DialogService.OpenAsync<UserOverridesPanel>($"Permisos avanzados — {_selectedUserName}", parameters, options);
-        _selectedUserId = string.Empty;
-        _selectedUserName = string.Empty;
-    }
+    private Task OpenUserOverridesDialog(UserAdminDto user) =>
+        UserOverridesPanel.OpenAsync(user, DialogService, OverrideService, PageService, ActionService, NotificationService);
 
     private async Task EditRow(UserAdminDto user)
     {
