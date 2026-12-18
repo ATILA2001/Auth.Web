@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
-using Auth.Web.Application.Admin.Dtos;
 using Auth.Web.Data.Entities;
 using Microsoft.AspNetCore.Identity;
 using Radzen;
@@ -14,9 +13,6 @@ public partial class AdminLayout : LayoutComponentBase, IDisposable
 
     bool sidebarExpanded = true;
 
-    private List<ApplicationClientAdminDto> clients = new();
-    private bool _appSwitcherOpen;
-    private bool _loadingApps;
     private string? CurrentUserName = string.Empty;
     private string? _antiforgeryFieldName;
     private string? _antiforgeryToken;
@@ -28,9 +24,6 @@ public partial class AdminLayout : LayoutComponentBase, IDisposable
 
     [Inject]
     private UserManager<ApplicationUser> UserManager { get; set; } = default!;
-
-    [Inject]
-    private Services.Abstractions.Admin.IAdminClientService AdminClientService { get; set; } = default!;
 
     [Inject]
     private IAntiforgery Antiforgery { get; set; } = default!;
@@ -118,35 +111,6 @@ public partial class AdminLayout : LayoutComponentBase, IDisposable
         _antiforgeryFieldName = fieldName;
         _antiforgeryToken = token;
         _canSubmitLogout = !string.IsNullOrEmpty(_antiforgeryFieldName) && !string.IsNullOrEmpty(_antiforgeryToken);
-    }
-
-    private async Task ToggleAppSwitcher()
-    {
-        if (_appSwitcherOpen)
-        {
-            _appSwitcherOpen = false;
-            return;
-        }
-
-        if (_loadingApps)
-        {
-            return;
-        }
-
-        _loadingApps = true;
-        try
-        {
-            clients = (await AdminClientService.GetClientsAsync()).Where(client => client.IsActive).ToList();
-            _appSwitcherOpen = true;
-        }
-        catch (Exception ex)
-        {
-            NotificationService.Notify(NotificationSeverity.Error, "No se pudieron cargar las aplicaciones.", ex.Message);
-        }
-        finally
-        {
-            _loadingApps = false;
-        }
     }
 
     private static string GetDisplayName(ApplicationUser? user)

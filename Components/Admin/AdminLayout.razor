@@ -19,25 +19,14 @@
                          AlignItems="AlignItems.Center"
                          Class="rz-ml-auto"
                          Gap="0.75rem">
-                <div style="position: relative; display: inline-block;">
-                    <RadzenButton Text="Aplicaciones"
-                                  Icon="grid_view"
-                                  ButtonStyle="ButtonStyle.Secondary"
-                                  Click="@ToggleAppSwitcher" />
-                    @if (_appSwitcherOpen)
-                    {
-                        <div style="position: absolute; right: 0; top: calc(100% + 4px); min-width: 220px; z-index: 1000;
-                                    background: var(--rz-base-background-color); border: 1px solid rgba(255,255,255,.15);
-                                    border-radius: 4px; box-shadow: 0 4px 16px rgba(0,0,0,.5); overflow: hidden;">
-                            @foreach (var client in clients)
-                            {
-                                <a href="@($"/connect/switch-app?clientId={Uri.EscapeDataString(client.ClientId)}")"
-                                   style="display: block; padding: 10px 16px; text-decoration: none; color: var(--rz-text-color);"
-                                   @onclick="@(() => _appSwitcherOpen = false)">@client.ClientId</a>
-                            }
-                        </div>
-                    }
-                </div>
+                @* _top evita el router de Blazor sin abrir otra pestaña. *@
+                <a href="Account/SelectApp" target="_top"
+                   class="rz-button rz-button-sm rz-primary rz-variant-filled">
+                    <span class="rz-button-box">
+                        <RadzenIcon Icon="grid_view" aria-hidden="true" />
+                        <span>Aplicaciones</span>
+                    </span>
+                </a>
 
                 @if (!string.IsNullOrWhiteSpace(CurrentUserName))
                 {
