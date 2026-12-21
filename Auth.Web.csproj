@@ -39,4 +39,12 @@
     <InternalsVisibleTo Include="Auth.Web.Tests" />
   </ItemGroup>
 
+  <!-- No publicar salidas anteriores ni configuración del equipo local. -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);**/artifacts/**;**/artifacs/**;**/TestResults/**;Tests/**;Tools/**;docs/**;plan/**;**/.vs/**;**/.vscode/**;**/.idea/**;**/.git/**;**/.claude/**;**/.codex/**;**/.agents/**;**/__pycache__/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Update="**/*.Development.*;**/*.development.*;**/*.Local.*;**/*.local.*;**/*.user;**/.env;**/.env.*" CopyToPublishDirectory="Never" />
+    <None Update="**/*.Development.*;**/*.development.*;**/*.Local.*;**/*.local.*;**/*.user;**/.env;**/.env.*" CopyToPublishDirectory="Never" />
+  </ItemGroup>
 </Project>
