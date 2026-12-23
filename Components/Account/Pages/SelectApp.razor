@@ -37,7 +37,10 @@
                             @foreach (var app in _apps)
                             {
                                 <RadzenColumn Size="12" SizeMD="6" SizeLG="4">
+                                    @* Carga completa: el destino es otra aplicación con sus propios scripts.
+                                       Con navegación mejorada quedarían cargados los de esta. *@
                                     <RadzenLink Path="@GetSwitchAppPath(app.ClientId)"
+                                                data-enhance-nav="false"
                                                 Class="app-selector-link rz-display-block rz-w-100"
                                             AriaLabel="@($"Abrir {app.ClientId}: {app.Description}")">
                                         <RadzenCard Variant="Variant.Outlined" Class="app-selector-card rz-p-4 rz-h-100 rz-border-radius-2 rz-shadow-1">
