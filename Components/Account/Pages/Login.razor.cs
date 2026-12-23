@@ -58,8 +58,12 @@ public partial class Login : ComponentBase, IDisposable
 
     protected override async Task OnInitializedAsync()
     {
+        // Solo en el render inicial: al iniciar el circuito la respuesta ya empezó
+        // y no se puede escribir la cookie.
         var httpContext = HttpContextAccessor.HttpContext;
-        if (httpContext is not null && HttpMethods.IsGet(httpContext.Request.Method))
+        if (httpContext is not null
+            && !httpContext.Response.HasStarted
+            && HttpMethods.IsGet(httpContext.Request.Method))
         {
             await httpContext.SignOutAsync(IdentityConstants.ExternalScheme);
         }
